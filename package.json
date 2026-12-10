@@ -1,0 +1,10 @@
+{
+  "name": "3-en-raya-agentes-ia",
+  "version": "1.0.0",
+  "description": "Tres en raya con agentes IA: aleatorio, Minimax y alfa-beta. Proyecto Game AI Challenge.",
+  "type": "module",
+  "scripts": {
+    "experiments": "node scripts/run_experiments.mjs",
+    "serve": "python -m http.server 8000"
+  }
+}

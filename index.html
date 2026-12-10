@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tres en Raya — Agentes IA</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <h1>Tres en Raya · Agentes IA</h1>
+    <p>Minimax · Alfa-beta · Aleatorio — Proyecto Game AI Challenge</p>
+  </header>
+
+  <main>
+    <section class="panel game-panel">
+      <div id="turn-indicator" class="turn-indicator">Turno: X</div>
+      <div id="board" class="board"></div>
+      <div id="game-result" class="game-result"></div>
+
+      <div class="controls">
+        <label>Lado X
+          <select id="agent-x">
+            <option value="human">Humano</option>
+            <option value="random">Aleatorio</option>
+            <option value="minimax">Minimax</option>
+            <option value="alphabeta" selected>Alfa-beta</option>
+          </select>
+        </label>
+        <label>Lado O
+          <select id="agent-o">
+            <option value="human">Humano</option>
+            <option value="random">Aleatorio</option>
+            <option value="minimax">Minimax</option>
+            <option value="alphabeta" selected>Alfa-beta</option>
+          </select>
+        </label>
+        <label>Profundidad
+          <select id="depth">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="full" selected>Completa</option>
+          </select>
+        </label>
+        <label>Semilla aleatorio
+          <input id="seed" type="number" value="1" min="0">
+        </label>
+        <button id="btn-new">Nueva partida</button>
+      </div>
+
+      <div class="position-loader">
+        <label>Cargar posición
+          <select id="case-select"></select>
+        </label>
+        <input id="json-input" type="text" placeholder='{"board":"XOX.OX...","turn":"X"}' size="30">
+        <button id="btn-load-json">Cargar JSON</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Última decisión</h2>
+      <table id="metrics-table">
+        <thead>
+          <tr><th>Jugador</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Tiempo (ms)</th></tr>
+        </thead>
+        <tbody id="metrics-body">
+          <tr><td colspan="6" class="muted">—</td></tr>
+        </tbody>
+      </table>
+      <h2>Posición actual</h2>
+      <pre id="position-info"></pre>
+    </section>
+
+    <section class="panel">
+      <h2>Comparar Minimax vs Alfa-beta</h2>
+      <p class="muted">Sobre la posición actual del tablero, misma profundidad, evaluación, orden y desempate. Sin caché compartido.</p>
+      <button id="btn-compare">Comparar en posición actual</button>
+      <button id="btn-compare-cases">Comparar en todos los casos</button>
+      <div id="compare-results"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Pruebas de casos</h2>
+      <button id="btn-run-tests">Ejecutar pruebas de casos</button>
+      <div id="test-results"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Experimentos</h2>
+      <div class="controls">
+        <label>Agente
+          <select id="exp-agent">
+            <option value="minimax">Minimax</option>
+            <option value="alphabeta" selected>Alfa-beta</option>
+          </select>
+        </label>
+        <label>Profundidad
+          <select id="exp-depth">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="full" selected>Completa</option>
+          </select>
+        </label>
+        <label>Partidas (vs aleatorio)
+          <input id="exp-games" type="number" value="10" min="2" max="40">
+        </label>
+        <button id="btn-run-tournament">Ejecutar torneo</button>
+        <button id="btn-export-games">Descargar games.csv</button>
+        <button id="btn-export-positions">Descargar positions.csv</button>
+      </div>
+      <div id="tournament-results"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Búsqueda no adversaria (BFS / DFS / DLS)</h2>
+      <p class="muted">Exploración del árbol de juego hasta profundidad 2 desde la posición inicial, comparada con la recursión de Minimax.</p>
+      <button id="btn-run-search">Ejecutar comparación</button>
+      <div id="search-results"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Un ply = una acción/turno individual. Llamada recursiva = 1 nodo (incluye terminales y cortes).</p>
+  </footer>
+
+  <script type="module" src="js/ui.js"></script>
+</body>
+</html>

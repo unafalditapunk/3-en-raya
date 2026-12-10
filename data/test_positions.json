@@ -1,0 +1,44 @@
+[
+  {
+    "id": "inicial",
+    "description": "Posición inicial, turno X. Con juego perfecto el resultado es empate.",
+    "board": ".........",
+    "turn": "X",
+    "expect": { "result": "draw" }
+  },
+  {
+    "id": "victoria_inmediata",
+    "description": "X tiene dos en fila (0,1) y la casilla 2 libre: debe ganar ya.",
+    "board": "XX.OX.OO.",
+    "turn": "X",
+    "expect": { "result": "X", "move": [2] }
+  },
+  {
+    "id": "bloqueo_amenaza",
+    "description": "O amenaza ganar en la casilla 8 (diagonal 0,4,8). X debe bloquear en 8; tras bloquear, X contra-ataca y gana.",
+    "board": "O.X.O.X..",
+    "turn": "X",
+    "expect": { "result": "X", "move": [8] }
+  },
+  {
+    "id": "doble_amenaza",
+    "description": "X tiene dos amenazas simultáneas (diagonales 0-4-8 y 2-4-6): gana con 6 u 8.",
+    "board": "XOXOXO...",
+    "turn": "X",
+    "expect": { "result": "X", "move": [6, 8] }
+  },
+  {
+    "id": "empate_tablero_lleno",
+    "description": "Tablero lleno sin ganador: empate.",
+    "board": "XOXOOXXXO",
+    "turn": "O",
+    "expect": { "result": "draw" }
+  },
+  {
+    "id": "terminal_con_libres",
+    "description": "Posición ya ganada por X con casillas libres: el juego terminó.",
+    "board": "XXX.O....",
+    "turn": "O",
+    "expect": { "result": "X" }
+  }
+]

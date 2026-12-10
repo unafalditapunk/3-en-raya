@@ -1,0 +1,9 @@
+case_board,turn,depth,agent,move,value,nodes,prunes,time_ms
+.........,X,2,minimax,4,2,90,0,0.069
+.........,X,2,alphabeta,4,2,90,0,0.037
+XX.OX.OO.,X,2,minimax,2,10,8,0,0.003
+XX.OX.OO.,X,2,alphabeta,2,10,8,0,0.002
+O.X.O.X..,X,2,minimax,8,-2,30,0,0.013
+O.X.O.X..,X,2,alphabeta,8,-2,30,0,0.011
+XOXOXO...,X,2,minimax,6,10,8,0,0.003
+XOXOXO...,X,2,alphabeta,6,10,8,0,0.002
