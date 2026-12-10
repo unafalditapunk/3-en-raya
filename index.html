@@ -21,10 +21,10 @@
       <div class="controls">
         <label>Lado X
           <select id="agent-x">
-            <option value="human">Humano</option>
+            <option value="human" selected>Humano</option>
             <option value="random">Aleatorio</option>
             <option value="minimax">Minimax</option>
-            <option value="alphabeta" selected>Alfa-beta</option>
+            <option value="alphabeta">Alfa-beta</option>
           </select>
         </label>
         <label>Lado O
@@ -74,8 +74,10 @@
     <section class="panel">
       <h2>Comparar Minimax vs Alfa-beta</h2>
       <p class="muted">Sobre la posición actual del tablero, misma profundidad, evaluación, orden y desempate. Sin caché compartido.</p>
-      <button id="btn-compare">Comparar en posición actual</button>
-      <button id="btn-compare-cases">Comparar en todos los casos</button>
+      <div class="actions">
+        <button id="btn-compare">Comparar en posición actual</button>
+        <button id="btn-compare-cases">Comparar en todos los casos</button>
+      </div>
       <div id="compare-results"></div>
     </section>
 
@@ -123,6 +125,13 @@
     <p>Un ply = una acción/turno individual. Llamada recursiva = 1 nodo (incluye terminales y cortes).</p>
   </footer>
 
-  <script type="module" src="js/ui.js"></script>
+  <!-- Scripts clásicos (no type="module") para que la página funcione abriendo
+       index.html con doble clic, sin servidor ni internet. El orden importa. -->
+  <script src="js/game.js"></script>
+  <script src="js/evaluation.js"></script>
+  <script src="js/agents.js"></script>
+  <script src="js/search.js"></script>
+  <script src="js/experiments.js"></script>
+  <script src="js/ui.js"></script>
 </body>
 </html>

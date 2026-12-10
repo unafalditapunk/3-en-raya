@@ -2,254 +2,262 @@
 // torneo contra el agente aleatorio y exportación CSV.
 // No depende del DOM: puede ejecutarse en Node para correr "sin interfaz".
 
-import { X, O, EMPTY, result, legalMoves, applyMove, isTerminal, initialState } from './game.js';
-import { chooseMove, playGame, mulberry32 } from './agents.js';
-import { bfs, dfs, dls, gameTreeNodes } from './search.js';
+(function () {
+  'use strict';
+  const TTT = (globalThis.TTT = globalThis.TTT || {});
+  const { X, O, result, applyMove, isTerminal, initialState, chooseMove, playGame, mulberry32, bfs, dfs, dls, gameTreeNodes } = TTT;
 
-// Casos de prueba canónicos (espejo de data/test_positions.json).
-export const TEST_CASES = [
-  {
-    id: 'inicial',
-    description: 'Posición inicial, turno X. Con juego perfecto el resultado es empate.',
-    board: '.........',
-    turn: 'X',
-    expect: { result: 'draw' },
-  },
-  {
-    id: 'victoria_inmediata',
-    description: 'X tiene dos en fila (0,1) y la casilla 2 libre: debe ganar ya.',
-    board: 'XX.OX.OO.',
-    turn: 'X',
-    expect: { result: 'X', move: [2] },
-  },
-  {
-    id: 'bloqueo_amenaza',
-    description: 'O amenaza ganar en la casilla 8 (diagonal 0,4,8). X debe bloquear en 8; tras bloquear, X contra-ataca y gana.',
-    board: 'O.X.O.X..',
-    turn: 'X',
-    expect: { result: 'X', move: [8] },
-  },
-  {
-    id: 'doble_amenaza',
-    description: 'X tiene dos amenazas simultáneas (diagonales 0-4-8 y 2-4-6): gana con 6 u 8.',
-    board: 'XOXOXO...',
-    turn: 'X',
-    expect: { result: 'X', move: [6, 8] },
-  },
-  {
-    id: 'empate_tablero_lleno',
-    description: 'Tablero lleno sin ganador: empate.',
-    board: 'XOXOOXXXO',
-    turn: 'O',
-    expect: { result: 'draw' },
-  },
-  {
-    id: 'terminal_con_libres',
-    description: 'Posición ya ganada por X con casillas libres: el juego terminó.',
-    board: 'XXX.O....',
-    turn: 'O',
-    expect: { result: 'X' },
-  },
-];
+  // Casos de prueba canónicos (espejo de data/test_positions.json).
+  const TEST_CASES = [
+    {
+      id: 'inicial',
+      description: 'Posición inicial, turno X. Con juego perfecto el resultado es empate.',
+      board: '.........',
+      turn: 'X',
+      expect: { result: 'draw' },
+    },
+    {
+      id: 'victoria_inmediata',
+      description: 'X tiene dos en fila (0,1) y la casilla 2 libre: debe ganar ya.',
+      board: 'XX.OX.OO.',
+      turn: 'X',
+      expect: { result: 'X', move: [2] },
+    },
+    {
+      id: 'bloqueo_amenaza',
+      description: 'O amenaza ganar en la casilla 8 (diagonal 0,4,8). X debe bloquear en 8; tras bloquear, X contra-ataca y gana.',
+      board: 'O.X.O.X..',
+      turn: 'X',
+      expect: { result: 'X', move: [8] },
+    },
+    {
+      id: 'doble_amenaza',
+      description: 'X tiene dos amenazas simultáneas (diagonales 0-4-8 y 2-4-6): gana con 6 u 8.',
+      board: 'XOXOXO...',
+      turn: 'X',
+      expect: { result: 'X', move: [6, 8] },
+    },
+    {
+      id: 'empate_tablero_lleno',
+      description: 'Tablero lleno sin ganador: empate.',
+      board: 'XOXOOXXXO',
+      turn: 'O',
+      expect: { result: 'draw' },
+    },
+    {
+      id: 'terminal_con_libres',
+      description: 'Posición ya ganada por X con casillas libres: el juego terminó.',
+      board: 'XXX.O....',
+      turn: 'O',
+      expect: { result: 'X' },
+    },
+  ];
 
-export function getTestCases() {
-  return TEST_CASES;
-}
-
-function stateFromCase(c) {
-  return { board: c.board.split(''), turn: c.turn };
-}
-
-// Ejecuta una decisión del agente sobre un caso y devuelve el resultado observado.
-export function runCase(c, agent = 'alphabeta', depth = 'full') {
-  const state = stateFromCase(c);
-  const terminal = result(state.board);
-  const dec = chooseMove(state, agent, { depth, rng: mulberry32(12345) });
-  return {
-    id: c.id,
-    description: c.description,
-    agent,
-    depth,
-    board: c.board,
-    turn: c.turn,
-    terminal,
-    move: dec.move,
-    value: dec.value,
-    nodes: dec.nodes,
-    prunes: dec.prunes,
-    time_ms: dec.time_ms,
-    expect: c.expect,
-  };
-}
-
-// Verifica un caso: jugada esperada (si aplica) y resultado final de la partida
-// si el agente juega ambos bandos desde la posición.
-export function checkCase(c, agent = 'alphabeta', depth = 'full') {
-  const obs = runCase(c, agent, depth);
-  const checks = [];
-  let ok = true;
-
-  if (obs.expect.move) {
-    const allowed = Array.isArray(obs.expect.move) ? obs.expect.move : [obs.expect.move];
-    const pass = obs.move !== null && allowed.includes(obs.move);
-    checks.push({ name: 'jugada', expected: allowed.join('|'), observed: obs.move, pass });
-    ok = ok && pass;
+  function getTestCases() {
+    return TEST_CASES;
   }
 
-  if (obs.expect.result) {
-    let finalResult;
-    if (obs.terminal !== null) {
-      finalResult = obs.terminal;
-    } else {
-      finalResult = simulateFrom(stateFromCase(c), { type: agent, depth }, { type: agent, depth }, 999).winner;
-    }
-    const pass = finalResult === obs.expect.result;
-    checks.push({ name: 'resultado', expected: obs.expect.result, observed: finalResult, pass });
-    ok = ok && pass;
+  function stateFromCase(c) {
+    return { board: c.board.split(''), turn: c.turn };
   }
 
-  return { ...obs, checks, pass: ok };
-}
-
-// Simula una partida comenzando desde un estado arbitrario.
-export function simulateFrom(state, specA, specB, seed = 1) {
-  let s = { board: state.board.slice(), turn: state.turn };
-  const plies = [];
-  let guard = 0;
-  while (!isTerminal(s.board) && guard++ < 30) {
-    const spec = s.turn === X ? specA : specB;
-    const rng = spec.type === 'random' ? mulberry32((seed * 31 + plies.length * 101) >>> 0) : mulberry32(seed);
-    const dec = chooseMove(s, spec.type, { depth: spec.depth ?? 'full', rng });
-    if (dec.move === null) break;
-    plies.push({ player: s.turn, move: dec.move });
-    s = applyMove(s, dec.move);
-  }
-  return { winner: result(s.board) ?? 'draw', plies, finalBoard: s.board };
-}
-
-// Ejecuta todos los casos de prueba con un agente/profundidad.
-export function runAllCases(agent = 'alphabeta', depth = 'full') {
-  return TEST_CASES.map((c) => checkCase(c, agent, depth));
-}
-
-// Comparación Minimax vs alfa-beta sobre una posición, mismas condiciones.
-export function compareAgents(state, depth = 'full') {
-  const mm = chooseMove(state, 'minimax', { depth, rng: mulberry32(1) });
-  const ab = chooseMove(state, 'alphabeta', { depth, rng: mulberry32(1) });
-  const reduction = mm.nodes > 0 ? 100 * (1 - ab.nodes / mm.nodes) : 0;
-  return {
-    board: state.board.join(''),
-    turn: state.turn,
-    depth: depth === Infinity ? 'full' : depth,
-    minimax: mm,
-    alphabeta: ab,
-    reduction_pct: reduction,
-    same_value: mm.value === ab.value,
-    same_move: mm.move === ab.move,
-  };
-}
-
-// Comparación sobre todos los casos de prueba.
-export function compareAllCases(depth = 'full') {
-  return TEST_CASES.filter((c) => result(c.board.split('')) === null).map((c) =>
-    compareAgents(stateFromCase(c), depth)
-  );
-}
-
-// Torneo: `games` partidas del agente de búsqueda contra aleatorio.
-// half = games/2 como X y half como O. Semillas registradas.
-export function runTournament(agent = 'alphabeta', depth = 'full', games = 10, seedBase = 1000) {
-  const rows = [];
-  const half = Math.floor(games / 2);
-  for (let i = 0; i < games; i++) {
-    const asX = i < half;
-    const seed = seedBase + i;
-    const specSearch = { type: agent, depth };
-    const specRand = { type: 'random', depth: 'full' };
-    const g = playGame(asX ? specSearch : specRand, asX ? specRand : specSearch, seed);
-    const searchWon = g.winner === (asX ? X : O);
-    const draw = g.winner === 'draw';
-    rows.push({
+  // Ejecuta una decisión del agente sobre un caso y devuelve el resultado observado.
+  function runCase(c, agent = 'alphabeta', depth = 'full') {
+    const state = stateFromCase(c);
+    const terminal = result(state.board);
+    const dec = chooseMove(state, agent, { depth, rng: mulberry32(12345) });
+    return {
+      id: c.id,
+      description: c.description,
       agent,
+      depth,
+      board: c.board,
+      turn: c.turn,
+      terminal,
+      move: dec.move,
+      value: dec.value,
+      nodes: dec.nodes,
+      prunes: dec.prunes,
+      time_ms: dec.time_ms,
+      expect: c.expect,
+    };
+  }
+
+  // Verifica un caso: jugada esperada (si aplica) y resultado final de la partida
+  // si el agente juega ambos bandos desde la posición.
+  function checkCase(c, agent = 'alphabeta', depth = 'full') {
+    const obs = runCase(c, agent, depth);
+    const checks = [];
+    let ok = true;
+
+    if (obs.expect.move) {
+      const allowed = Array.isArray(obs.expect.move) ? obs.expect.move : [obs.expect.move];
+      const pass = obs.move !== null && allowed.includes(obs.move);
+      checks.push({ name: 'jugada', expected: allowed.join('|'), observed: obs.move, pass });
+      ok = ok && pass;
+    }
+
+    if (obs.expect.result) {
+      let finalResult;
+      if (obs.terminal !== null) {
+        finalResult = obs.terminal;
+      } else {
+        finalResult = simulateFrom(stateFromCase(c), { type: agent, depth }, { type: agent, depth }, 999).winner;
+      }
+      const pass = finalResult === obs.expect.result;
+      checks.push({ name: 'resultado', expected: obs.expect.result, observed: finalResult, pass });
+      ok = ok && pass;
+    }
+
+    return { ...obs, checks, pass: ok };
+  }
+
+  // Simula una partida comenzando desde un estado arbitrario.
+  function simulateFrom(state, specA, specB, seed = 1) {
+    let s = { board: state.board.slice(), turn: state.turn };
+    const plies = [];
+    let guard = 0;
+    while (!isTerminal(s.board) && guard++ < 30) {
+      const spec = s.turn === X ? specA : specB;
+      const rng = spec.type === 'random' ? mulberry32((seed * 31 + plies.length * 101) >>> 0) : mulberry32(seed);
+      const dec = chooseMove(s, spec.type, { depth: spec.depth ?? 'full', rng });
+      if (dec.move === null) break;
+      plies.push({ player: s.turn, move: dec.move });
+      s = applyMove(s, dec.move);
+    }
+    return { winner: result(s.board) ?? 'draw', plies, finalBoard: s.board };
+  }
+
+  // Ejecuta todos los casos de prueba con un agente/profundidad.
+  function runAllCases(agent = 'alphabeta', depth = 'full') {
+    return TEST_CASES.map((c) => checkCase(c, agent, depth));
+  }
+
+  // Comparación Minimax vs alfa-beta sobre una posición, mismas condiciones.
+  function compareAgents(state, depth = 'full') {
+    const mm = chooseMove(state, 'minimax', { depth, rng: mulberry32(1) });
+    const ab = chooseMove(state, 'alphabeta', { depth, rng: mulberry32(1) });
+    const reduction = mm.nodes > 0 ? 100 * (1 - ab.nodes / mm.nodes) : 0;
+    return {
+      board: state.board.join(''),
+      turn: state.turn,
       depth: depth === Infinity ? 'full' : depth,
-      side: asX ? 'X' : 'O',
-      seed,
-      result: g.winner,
-      outcome: draw ? 'draw' : searchWon ? 'win' : 'loss',
-      plies: g.plies.length,
-      nodes_total: g.plies.reduce((a, p) => a + (p.nodes || 0), 0),
-      time_total_ms: g.plies.reduce((a, p) => a + (p.time_ms || 0), 0),
-    });
+      minimax: mm,
+      alphabeta: ab,
+      reduction_pct: reduction,
+      same_value: mm.value === ab.value,
+      same_move: mm.move === ab.move,
+    };
   }
-  // Resumen
-  const summary = { agent, depth: depth === Infinity ? 'full' : depth, games: rows.length, wins: 0, draws: 0, losses: 0 };
-  for (const r of rows) {
-    if (r.outcome === 'win') summary.wins++;
-    else if (r.outcome === 'draw') summary.draws++;
-    else summary.losses++;
+
+  // Comparación sobre todos los casos de prueba.
+  function compareAllCases(depth = 'full') {
+    return TEST_CASES.filter((c) => result(c.board.split('')) === null).map((c) =>
+      compareAgents(stateFromCase(c), depth)
+    );
   }
-  return { rows, summary };
-}
 
-// Búsqueda no adversaria (BFS/DFS/DLS) hasta profundidad 2 para comparar.
-export function runSearchComparison(depth = 2) {
-  const root = initialState();
-  return {
-    bfs: bfs(root, depth),
-    dfs: dfs(root, depth),
-    dls: dls(root, depth),
-    gameTreeTotal: gameTreeNodes(root),
-  };
-}
-
-// ---------- CSV ----------
-function csvEscape(v) {
-  if (v === null || v === undefined) return '';
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-export function toCSV(rows, columns) {
-  const header = columns.join(',');
-  const body = rows.map((r) => columns.map((c) => csvEscape(r[c])).join(','));
-  return [header, ...body].join('\n');
-}
-
-export function positionsCSV(depth = 'full') {
-  const rows = [];
-  for (const cmp of compareAllCases(depth)) {
-    for (const [agent, r] of [['minimax', cmp.minimax], ['alphabeta', cmp.alphabeta]]) {
+  // Torneo: `games` partidas del agente de búsqueda contra aleatorio.
+  // half = games/2 como X y half como O. Semillas registradas.
+  function runTournament(agent = 'alphabeta', depth = 'full', games = 10, seedBase = 1000) {
+    const rows = [];
+    const half = Math.floor(games / 2);
+    for (let i = 0; i < games; i++) {
+      const asX = i < half;
+      const seed = seedBase + i;
+      const specSearch = { type: agent, depth };
+      const specRand = { type: 'random', depth: 'full' };
+      const g = playGame(asX ? specSearch : specRand, asX ? specRand : specSearch, seed);
+      const searchWon = g.winner === (asX ? X : O);
+      const draw = g.winner === 'draw';
       rows.push({
-        case_board: cmp.board,
-        turn: cmp.turn,
-        depth: cmp.depth,
         agent,
-        move: r.move,
-        value: r.value,
-        nodes: r.nodes,
-        prunes: r.prunes,
-        time_ms: r.time_ms.toFixed(3),
+        depth: depth === Infinity ? 'full' : depth,
+        side: asX ? 'X' : 'O',
+        seed,
+        result: g.winner,
+        outcome: draw ? 'draw' : searchWon ? 'win' : 'loss',
+        plies: g.plies.length,
+        nodes_total: g.plies.reduce((a, p) => a + (p.nodes || 0), 0),
+        time_total_ms: g.plies.reduce((a, p) => a + (p.time_ms || 0), 0),
       });
     }
+    // Resumen
+    const summary = { agent, depth: depth === Infinity ? 'full' : depth, games: rows.length, wins: 0, draws: 0, losses: 0 };
+    for (const r of rows) {
+      if (r.outcome === 'win') summary.wins++;
+      else if (r.outcome === 'draw') summary.draws++;
+      else summary.losses++;
+    }
+    return { rows, summary };
   }
-  return toCSV(rows, ['case_board', 'turn', 'depth', 'agent', 'move', 'value', 'nodes', 'prunes', 'time_ms']);
-}
 
-export function gamesCSV(agent = 'alphabeta', depth = 'full', games = 10, seedBase = 1000) {
-  const { rows, summary } = runTournament(agent, depth, games, seedBase);
-  const csv = toCSV(rows, ['agent', 'depth', 'side', 'seed', 'result', 'outcome', 'plies', 'nodes_total', 'time_total_ms']);
-  const summaryCSV = toCSV([summary], ['agent', 'depth', 'games', 'wins', 'draws', 'losses']);
-  return { csv, summary, rows };
-}
+  // Búsqueda no adversaria (BFS/DFS/DLS) hasta profundidad 2 para comparar.
+  function runSearchComparison(depth = 2) {
+    const root = initialState();
+    return {
+      bfs: bfs(root, depth),
+      dfs: dfs(root, depth),
+      dls: dls(root, depth),
+      gameTreeTotal: gameTreeNodes(root),
+    };
+  }
 
-export function downloadCSV(filename, content) {
-  if (typeof document === 'undefined') return content;
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-  return content;
-}
+  // ---------- CSV ----------
+  function csvEscape(v) {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function toCSV(rows, columns) {
+    const header = columns.join(',');
+    const body = rows.map((r) => columns.map((c) => csvEscape(r[c])).join(','));
+    return [header, ...body].join('\n');
+  }
+
+  function positionsCSV(depth = 'full') {
+    const rows = [];
+    for (const cmp of compareAllCases(depth)) {
+      for (const [agent, r] of [['minimax', cmp.minimax], ['alphabeta', cmp.alphabeta]]) {
+        rows.push({
+          case_board: cmp.board,
+          turn: cmp.turn,
+          depth: cmp.depth,
+          agent,
+          move: r.move,
+          value: r.value,
+          nodes: r.nodes,
+          prunes: r.prunes,
+          time_ms: r.time_ms.toFixed(3),
+        });
+      }
+    }
+    return toCSV(rows, ['case_board', 'turn', 'depth', 'agent', 'move', 'value', 'nodes', 'prunes', 'time_ms']);
+  }
+
+  function gamesCSV(agent = 'alphabeta', depth = 'full', games = 10, seedBase = 1000) {
+    const { rows, summary } = runTournament(agent, depth, games, seedBase);
+    const csv = toCSV(rows, ['agent', 'depth', 'side', 'seed', 'result', 'outcome', 'plies', 'nodes_total', 'time_total_ms']);
+    const summaryCSV = toCSV([summary], ['agent', 'depth', 'games', 'wins', 'draws', 'losses']);
+    return { csv, summary, rows };
+  }
+
+  function downloadCSV(filename, content) {
+    if (typeof document === 'undefined') return content;
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    return content;
+  }
+
+  Object.assign(TTT, {
+    TEST_CASES, getTestCases, runCase, checkCase, simulateFrom, runAllCases,
+    compareAgents, compareAllCases, runTournament, runSearchComparison, toCSV,
+    positionsCSV, gamesCSV, downloadCSV,
+  });
+})();

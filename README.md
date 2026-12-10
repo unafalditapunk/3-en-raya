@@ -7,19 +7,18 @@ Agente que toma decisiones en tres en raya: **aleatorio**, **Minimax** y **Minim
 - Tablero 3×3, X inicia. Ambos colocan una marca en una casilla vacía por turno.
 - Gana quien complete tres marcas propias consecutivas en fila, columna o diagonal.
 - Si se llena el tablero sin ganador → empate. La partida termina al primer ganador.
-- Un **ply** = una acción/turno individual. Una **llamada recursiva = 1 nodo** (incluye terminales y cortes).
+- Un **ply** = una acción/turno individual. Una **llamada recursiva = 1 nodo** (incluye la raíz, terminales y cortes).
 
 ## Instalación y ejecución
 
-No requiere dependencias ni build. Basta un navegador moderno.
+No requiere dependencias, build ni conexión a internet. Basta un navegador moderno.
 
 ```bash
-# Opción 1: servidor local (recomendado)
+# Opción 1: abrir index.html con doble clic (funciona sin servidor ni internet)
+
+# Opción 2: servidor local
 python -m http.server 8000
 # abrir http://localhost:8000
-
-# Opción 2: abrir index.html directamente (las métricas funcionan igual;
-# solo la carga de data/test_positions.json por fetch requiere servidor)
 
 # Experimentos sin interfaz (genera results/*.csv)
 npm run experiments    # o: node scripts/run_experiments.mjs
@@ -36,7 +35,8 @@ npm run experiments    # o: node scripts/run_experiments.mjs
 Decisiones comunes a todos los agentes de búsqueda:
 
 - Verificación de **terminal antes** del corte por profundidad.
-- Valores terminales **±10 / 0** que dominan la heurística no terminal (acotada a ±9).
+- Valores terminales **±(100 − ply) / 0**, donde *ply* es el número de jugadas desde la raíz de la decisión: el agente prefiere **ganar cuanto antes** y, si va a perder, retrasar la derrota. El menor terminal posible vale ±91, así que siempre domina a la heurística no terminal (acotada a ±9).
+- Alfa y beta se actualizan también **entre los hijos de la raíz**, igual que en el resto de niveles.
 - Desempate determinista: gana la primera acción (menor índice) de igual valor.
 - Sin caché compartida ni podas adicionales entre Minimax y alfa-beta.
 - No se usa motor externo ni LLM para decidir.
@@ -49,7 +49,7 @@ Desde la perspectiva de X (`js/evaluation.js`):
 - Líneas abiertas con 2 marcas propias (amenazas): +3 / −3.
 - **Doble amenaza** (dos líneas de 2 marcas simultáneas): +4 / −4.
 - Control del centro: +1 / −1.
-- Resultado acotado a [−9, 9] para que el terminal ±10 domine siempre.
+- Resultado acotado a [−9, 9] para que cualquier terminal (|valor| ≥ 91) domine siempre.
 
 ## Interfaz
 
@@ -81,19 +81,32 @@ Los 6 casos pasan con alfa-beta a profundidad completa (`npm run experiments`).
 
 | Tablero | Turno | MM jugada/valor/nodos | AB jugada/valor/nodos/podas | Reducción |
 |---|---|---|---|---|
-| `.........` | X | 0 / 0 / 549 954 | 0 / 0 / 30 718 / 13 640 | **94.4 %** |
-| `XX.OX.OO.` | X | 2 / 10 / 9 | 2 / 10 / 9 / 0 | 0 % |
-| `O.X.O.X..` | X | 8 / 10 / 182 | 8 / 10 / 143 / 35 | 21.4 % |
-| `XOXOXO...` | X | 6 / 10 / 10 | 6 / 10 / 10 / 1 | 0 % |
+| `.........` | X | 0 / 0 / 549 946 | 0 / 0 / 20 866 / 7 692 | **96.2 %** |
+| `XX.OX.OO.` | X | 2 / 99 / 7 | 2 / 99 / 6 / 1 | 14.3 % |
+| `O.X.O.X..` | X | 8 / 97 / 178 | 8 / 97 / 139 / 31 | 21.9 % |
+| `XOXOXO...` | X | 6 / 99 / 8 | 6 / 99 / 6 / 1 | 25.0 % |
 
-- Mismo valor y misma jugada en todos los casos (salvo empates de acciones óptimas, que se resuelven por menor índice).
-- En posiciones terminales o de victoria inmediata el árbol es tan pequeño que no hay poda posible.
-- Con **profundidad 2** la reducción es 0 %: el árbol de 2 plyes (90 nodos) es demasiado pequeño para que α-β encuentre cortes; la poda necesita profundidad suficiente para exponer subárboles dominados.
+- Mismo valor y misma jugada en todos los casos. Además se comprobó en las **4 520 posiciones alcanzables no terminales** (profundidades 1, 2, 3 y completa): Minimax y alfa-beta nunca difieren ni en valor ni en jugada, y alfa-beta nunca visita más nodos.
+- Los valores se leen así: 99 = X gana en 1 ply, 97 = X gana en 3 plies, 0 = empate con juego perfecto.
+- Minimax completo desde la inicial visita **549 946** nodos, exactamente el tamaño del árbol de juego que da el recorrido exhaustivo de `search.js`.
+
+### Minimax vs alfa-beta (profundidad 2)
+
+| Tablero | Turno | MM jugada/valor/nodos | AB jugada/valor/nodos/podas | Reducción |
+|---|---|---|---|---|
+| `.........` | X | 4 / 2 / 82 | 4 / 2 / 42 / 7 | **48.8 %** |
+| `XX.OX.OO.` | X | 2 / 99 / 6 | 2 / 99 / 5 / 1 | 16.7 % |
+| `O.X.O.X..` | X | 8 / −2 / 26 | 8 / −2 / 26 / 3 | 0 % |
+| `XOXOXO...` | X | 6 / 99 / 6 | 6 / 99 / 5 / 1 | 16.7 % |
+
+- Desde la inicial, Minimax a profundidad 2 visita 82 nodos (1 + 9 + 72), los mismos que BFS/DFS/DLS hasta profundidad 2.
+- Alfa-beta poda a profundidad 2 porque alfa/beta se propagan entre los hijos de la raíz: tras evaluar la primera jugada de X, en cuanto una respuesta de O deja otra jugada por debajo de ese valor, se descartan las respuestas restantes.
+- En `O.X.O.X..` hay 3 podas pero 0 % de reducción: los cortes ocurren en el **último** hijo de cada nodo, así que no queda ningún hermano por descartar. Una poda solo ahorra nodos si quedan hermanos sin explorar.
 
 ### Búsqueda completa vs limitada
 
 - Búsqueda completa desde la inicial: el agente elige una jugada de valor 0 (empate) y **evita toda derrota forzada** — de hecho, una partida perfecta entre dos agentes completos termina en empate (comprobado: ambos torneos vs aleatorio y auto-juego).
-- Con profundidad 1–2 la evaluación heurística puede misevaluar amenazas a 2 plyes (p. ej. en `O.X.O.X..` a profundidad 2 el valor de la jugada 8 es −2 aunque a profundidad completa vale +10). La búsqueda completa es la que garantiza no perder.
+- Con profundidad 1–2 la evaluación heurística puede misevaluar amenazas a 2 plyes (p. ej. en `O.X.O.X..` a profundidad 2 el valor de la jugada 8 es −2 aunque a profundidad completa vale +97, victoria en 3 plies). La búsqueda completa es la que garantiza no perder.
 
 ### Torneo contra aleatorio (10 partidas por agente, semillas 1000–1009)
 
@@ -113,7 +126,7 @@ Detalle por partida en `results/games_*.csv` (agente, lado, semilla, resultado).
 | DLS | 1, 9, 72 | 82 | 2 |
 | Árbol de juego completo (con poda por terminal) | — | 549 946 | — |
 
-A profundidad 2 los tres exploran el mismo número de nodos; difieren en el **orden** (BFS por niveles, DFS en profundidad). Minimax recorre el mismo árbol pero alternando MAX/MIN y cortando en terminales.
+A profundidad 2 los tres exploran el mismo número de nodos; difieren en el **orden** (BFS por niveles, DFS en profundidad). Minimax recorre el mismo árbol pero alternando MAX/MIN y cortando en terminales: a profundidad 2 también visita 82 nodos y en búsqueda completa 549 946, las mismas cifras.
 
 ## ¿Por qué BFS, UCS, Greedy y A* no modelan solas las decisiones del adversario?
 
@@ -151,6 +164,8 @@ scripts/run_experiments.mjs   Experimentos headless -> results/*.csv
 data/test_positions.json      Posiciones de prueba
 results/            CSV generados
 ```
+
+Los archivos de `js/` son **scripts clásicos** (no módulos ES): cada uno publica sus funciones en el objeto global `TTT`. Así `index.html` funciona abriéndolo con doble clic (los navegadores bloquean `type="module"` sobre `file://`), y Node los carga con `import '../js/game.js'` en `scripts/run_experiments.mjs`. El orden de carga importa: `game` → `evaluation` → `agents` → `search` → `experiments` → `ui`.
 
 ## Registro de IA
 
