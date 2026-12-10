@@ -4,11 +4,18 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import {
+// Los archivos de js/ son scripts clásicos (para que index.html abra con doble
+// clic) que publican sus funciones en globalThis.TTT. Se cargan en orden.
+import '../js/game.js';
+import '../js/evaluation.js';
+import '../js/agents.js';
+import '../js/search.js';
+import '../js/experiments.js';
+
+const {
   runAllCases, compareAllCases, runTournament,
-  positionsCSV, gamesCSV, toCSV, runSearchComparison,
-} from '../js/experiments.js';
-import { TEST_CASES } from '../js/experiments.js';
+  positionsCSV, gamesCSV, runSearchComparison,
+} = globalThis.TTT;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'results');
