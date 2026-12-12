@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const TTT = (globalThis.TTT = globalThis.TTT || {});
-  const { X, O, result, applyMove, isTerminal, initialState, chooseMove, playGame, mulberry32, bfs, dfs, dls, gameTreeNodes } = TTT;
+  const { X, O, result, legalMoves, applyMove, initialState, terminalValue, chooseMove, playGame, mulberry32, bfs, dfs, dls, gameTreeNodes } = TTT;
 
   // Casos de prueba canónicos (espejo de data/test_positions.json).
   const TEST_CASES = [
@@ -102,7 +102,7 @@
       if (obs.terminal !== null) {
         finalResult = obs.terminal;
       } else {
-        finalResult = simulateFrom(stateFromCase(c), { type: agent, depth }, { type: agent, depth }, 999).winner;
+        finalResult = playGame({ type: agent, depth }, { type: agent, depth }, 999, stateFromCase(c)).winner;
       }
       const pass = finalResult === obs.expect.result;
       checks.push({ name: 'resultado', expected: obs.expect.result, observed: finalResult, pass });
@@ -112,36 +112,28 @@
     return { ...obs, checks, pass: ok };
   }
 
-  // Simula una partida comenzando desde un estado arbitrario.
-  function simulateFrom(state, specA, specB, seed = 1) {
-    let s = { board: state.board.slice(), turn: state.turn };
-    const plies = [];
-    let guard = 0;
-    while (!isTerminal(s.board) && guard++ < 30) {
-      const spec = s.turn === X ? specA : specB;
-      const rng = spec.type === 'random' ? mulberry32((seed * 31 + plies.length * 101) >>> 0) : mulberry32(seed);
-      const dec = chooseMove(s, spec.type, { depth: spec.depth ?? 'full', rng });
-      if (dec.move === null) break;
-      plies.push({ player: s.turn, move: dec.move });
-      s = applyMove(s, dec.move);
-    }
-    return { winner: result(s.board) ?? 'draw', plies, finalBoard: s.board };
-  }
-
   // Ejecuta todos los casos de prueba con un agente/profundidad.
   function runAllCases(agent = 'alphabeta', depth = 'full') {
     return TEST_CASES.map((c) => checkCase(c, agent, depth));
   }
 
+  // Decide 3 veces y devuelve la decisión con la mediana de los tiempos
+  // (nodos, podas, valor y jugada son deterministas: iguales en las 3).
+  function decideMedian3(state, agent, depth) {
+    const runs = [0, 1, 2].map(() => chooseMove(state, agent, { depth }));
+    const times = runs.map((r) => r.time_ms).sort((x, y) => x - y);
+    return { ...runs[0], time_ms: times[1] };
+  }
+
   // Comparación Minimax vs alfa-beta sobre una posición, mismas condiciones.
   function compareAgents(state, depth = 'full') {
-    const mm = chooseMove(state, 'minimax', { depth, rng: mulberry32(1) });
-    const ab = chooseMove(state, 'alphabeta', { depth, rng: mulberry32(1) });
+    const mm = decideMedian3(state, 'minimax', depth);
+    const ab = decideMedian3(state, 'alphabeta', depth);
     const reduction = mm.nodes > 0 ? 100 * (1 - ab.nodes / mm.nodes) : 0;
     return {
       board: state.board.join(''),
       turn: state.turn,
-      depth: depth === Infinity ? 'full' : depth,
+      depth,
       minimax: mm,
       alphabeta: ab,
       reduction_pct: reduction,
@@ -172,7 +164,7 @@
       const draw = g.winner === 'draw';
       rows.push({
         agent,
-        depth: depth === Infinity ? 'full' : depth,
+        depth,
         side: asX ? 'X' : 'O',
         seed,
         result: g.winner,
@@ -183,12 +175,14 @@
       });
     }
     // Resumen
-    const summary = { agent, depth: depth === Infinity ? 'full' : depth, games: rows.length, wins: 0, draws: 0, losses: 0 };
+    const summary = { agent, depth, games: rows.length, wins: 0, draws: 0, losses: 0 };
     for (const r of rows) {
       if (r.outcome === 'win') summary.wins++;
       else if (r.outcome === 'draw') summary.draws++;
       else summary.losses++;
     }
+    const pct = (n) => Math.round((100 * n) / rows.length);
+    Object.assign(summary, { win_pct: pct(summary.wins), draw_pct: pct(summary.draws), loss_pct: pct(summary.losses) });
     return { rows, summary };
   }
 
@@ -201,6 +195,46 @@
       dls: dls(root, depth),
       gameTreeTotal: gameTreeNodes(root),
     };
+  }
+
+  // Búsqueda limitada vs completa en TODAS las posiciones alcanzables no
+  // terminales: ¿la jugada elegida a profundidad d conserva el desenlace
+  // óptimo (gana / empata / pierde) para quien mueve? La memoria de valores
+  // es solo de este experimento; los agentes no la usan.
+  function limitedVsFull(depths = [1, 2, 3]) {
+    const memo = new Map();
+    const fullValue = (s) => {
+      const key = s.board.join('') + s.turn;
+      if (!memo.has(key)) memo.set(key, terminalValue(s.board, 0) ?? chooseMove(s, 'alphabeta', { depth: 'full' }).value);
+      return memo.get(key);
+    };
+    const positions = [];
+    const seen = new Set();
+    (function visit(s) {
+      const key = s.board.join('') + s.turn;
+      if (seen.has(key) || result(s.board) !== null) return;
+      seen.add(key);
+      positions.push(s);
+      for (const mv of legalMoves(s.board)) visit(applyMove(s, mv));
+    })(initialState());
+
+    return depths.map((depth) => {
+      // Categorías disjuntas: ganada->empate, ganada->perdida, empatada->perdida.
+      const row = { depth, positions: positions.length, suboptimal: 0, win_to_draw: 0, win_to_loss: 0, draw_to_loss: 0, example: '' };
+      for (const s of positions) {
+        const sign = s.turn === X ? 1 : -1; // valores desde quien mueve
+        const best = Math.sign(sign * fullValue(s));
+        const mv = chooseMove(s, 'alphabeta', { depth }).move;
+        const got = Math.sign(sign * fullValue(applyMove(s, mv)));
+        if (got >= best) continue;
+        row.suboptimal++;
+        if (best > 0 && got === 0) row.win_to_draw++;
+        else if (best > 0) row.win_to_loss++;
+        else row.draw_to_loss++;
+        if (got < 0 && !row.example) row.example = `${s.board.join('')} turno ${s.turn}: juega ${mv} y queda perdido`;
+      }
+      return row;
+    });
   }
 
   // ---------- CSV ----------
@@ -216,31 +250,41 @@
     return [header, ...body].join('\n');
   }
 
-  function positionsCSV(depth = 'full') {
+  // depths: una profundidad o una lista (por defecto 1, 2 y completa).
+  function positionsCSV(depths = [1, 2, 'full']) {
     const rows = [];
-    for (const cmp of compareAllCases(depth)) {
-      for (const [agent, r] of [['minimax', cmp.minimax], ['alphabeta', cmp.alphabeta]]) {
-        rows.push({
-          case_board: cmp.board,
-          turn: cmp.turn,
-          depth: cmp.depth,
-          agent,
-          move: r.move,
-          value: r.value,
-          nodes: r.nodes,
-          prunes: r.prunes,
-          time_ms: r.time_ms.toFixed(3),
-        });
+    for (const depth of [].concat(depths)) {
+      for (const cmp of compareAllCases(depth)) {
+        for (const [agent, r] of [['minimax', cmp.minimax], ['alphabeta', cmp.alphabeta]]) {
+          rows.push({
+            board: cmp.board, turn: cmp.turn, depth, agent,
+            move: r.move, value: r.value, nodes: r.nodes, prunes: r.prunes,
+            reduction_pct: agent === 'alphabeta' ? cmp.reduction_pct.toFixed(1) : '',
+            time_ms_median3: r.time_ms.toFixed(3),
+          });
+        }
       }
     }
-    return toCSV(rows, ['case_board', 'turn', 'depth', 'agent', 'move', 'value', 'nodes', 'prunes', 'time_ms']);
+    return toCSV(rows, ['board', 'turn', 'depth', 'agent', 'move', 'value', 'nodes', 'prunes', 'reduction_pct', 'time_ms_median3']);
   }
 
   function gamesCSV(agent = 'alphabeta', depth = 'full', games = 10, seedBase = 1000) {
     const { rows, summary } = runTournament(agent, depth, games, seedBase);
     const csv = toCSV(rows, ['agent', 'depth', 'side', 'seed', 'result', 'outcome', 'plies', 'nodes_total', 'time_total_ms']);
-    const summaryCSV = toCSV([summary], ['agent', 'depth', 'games', 'wins', 'draws', 'losses']);
     return { csv, summary, rows };
+  }
+
+  function testsCSV(agent = 'alphabeta', depth = 'full') {
+    const rows = runAllCases(agent, depth).map((r) => {
+      const get = (name, key) => (r.checks.find((c) => c.name === name) || {})[key] ?? '';
+      return {
+        id: r.id, board: r.board, turn: r.turn, agent, depth,
+        expected_move: get('jugada', 'expected'), observed_move: r.move ?? '',
+        expected_result: get('resultado', 'expected'), observed_result: get('resultado', 'observed'),
+        pass: r.pass,
+      };
+    });
+    return toCSV(rows, ['id', 'board', 'turn', 'agent', 'depth', 'expected_move', 'observed_move', 'expected_result', 'observed_result', 'pass']);
   }
 
   function downloadCSV(filename, content) {
@@ -256,7 +300,7 @@
   }
 
   Object.assign(TTT, {
-    TEST_CASES, getTestCases, runCase, checkCase, simulateFrom, runAllCases,
+    TEST_CASES, getTestCases, runCase, checkCase, runAllCases, limitedVsFull, testsCSV,
     compareAgents, compareAllCases, runTournament, runSearchComparison, toCSV,
     positionsCSV, gamesCSV, downloadCSV,
   });

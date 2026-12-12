@@ -1,0 +1,10 @@
+algorithm,level,nodes
+BFS,0,1
+BFS,1,9
+BFS,2,72
+DFS,0,1
+DFS,1,9
+DFS,2,72
+DLS,0,1
+DLS,1,9
+DLS,2,72

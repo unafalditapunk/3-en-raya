@@ -1,0 +1,7 @@
+id,board,turn,agent,depth,expected_move,observed_move,expected_result,observed_result,pass
+inicial,.........,X,alphabeta,full,,0,draw,draw,true
+victoria_inmediata,XX.OX.OO.,X,alphabeta,full,2,2,X,X,true
+bloqueo_amenaza,O.X.O.X..,X,alphabeta,full,8,8,X,X,true
+doble_amenaza,XOXOXO...,X,alphabeta,full,6|8,6,X,X,true
+empate_tablero_lleno,XOXOOXXXO,O,alphabeta,full,,,draw,draw,true
+terminal_con_libres,XXX.O....,O,alphabeta,full,,,X,X,true

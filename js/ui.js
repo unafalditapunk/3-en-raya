@@ -282,7 +282,7 @@
     const block = document.createElement('div');
     block.className = 'result-block';
     let html = `<p><strong>${summary.agent}</strong> prof=${summary.depth}: ` +
-      `${summary.wins}V / ${summary.draws}E / ${summary.losses}D en ${summary.games} partidas</p>` +
+      `${summary.wins}V (${summary.win_pct}%) / ${summary.draws}E (${summary.draw_pct}%) / ${summary.losses}D (${summary.loss_pct}%) en ${summary.games} partidas</p>` +
       '<table><tr><th>Agente</th><th>Lado</th><th>Semilla</th><th>Resultado</th><th>Outcome</th><th>Plyes</th><th>Nodos</th><th>ms</th></tr>';
     for (const r of rows) {
       html += `<tr><td>${r.agent}</td><td>${r.side}</td><td>${r.seed}</td><td>${r.result}</td><td>${r.outcome}</td>` +
