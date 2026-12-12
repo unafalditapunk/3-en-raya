@@ -18,11 +18,20 @@ header p { margin: 0; color: #a6adc8; font-size: .85rem; }
 
 main {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: 1fr;
   gap: 1rem;
   padding: 1rem;
-  max-width: 1400px;
+  max-width: 1500px;
   margin: 0 auto;
+}
+
+/* En pantallas anchas, el tablero queda a la izquierda y las métricas a la
+   derecha; los paneles con tablas ocupan el ancho completo. */
+@media (min-width: 1300px) {
+  main { grid-template-columns: 380px minmax(0, 1fr); }
+  .game-panel { grid-column: 1; }
+  .metrics-panel { grid-column: 2; }
+  .panel-wide { grid-column: 1 / -1; }
 }
 
 .panel {
@@ -30,7 +39,10 @@ main {
   border: 1px solid #313244;
   border-radius: 10px;
   padding: 1rem;
+  min-width: 0;
 }
+.table-wrap { overflow-x: auto; }
+#metrics-table { width: 100%; min-width: 620px; }
 .panel h2 { margin-top: 0; font-size: 1rem; color: #cdd6f4; }
 
 .game-panel { display: flex; flex-direction: column; align-items: center; }
@@ -73,6 +85,46 @@ main {
   font-weight: 600;
   min-height: 1.4rem;
 }
+
+.move-history,
+.metric-note {
+  color: #a6adc8;
+  font-size: .78rem;
+  line-height: 1.4;
+  margin: .55rem 0 .75rem;
+  max-width: 46rem;
+}
+.move-history {
+  display: flex;
+  justify-content: center;
+  margin: .55rem 0 .75rem;
+}
+.history-table {
+  border-collapse: collapse;
+  font-size: .78rem;
+}
+.history-table caption {
+  color: #a6adc8;
+  font-size: .72rem;
+  padding-bottom: .2rem;
+}
+.history-table th,
+.history-table td {
+  border: 1px solid #313244;
+  padding: .18rem .65rem;
+  text-align: center;
+  min-width: 2.4rem;
+}
+.history-table th { color: #a6adc8; font-weight: 600; }
+.history-table td.x { color: #89b4fa; }
+.history-table td.o { color: #f38ba8; }
+.history-table td.last-move { background: #313244; font-weight: 700; }
+.metric-note strong { color: #cdd6f4; }
+.metric-note ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+.metric-note li { margin: .18rem 0; }
+.metric-note details { margin-top: .35rem; }
+.metric-note summary { cursor: pointer; color: #89b4fa; }
+.panel-status { color: #a6adc8; font-size: .85rem; }
 
 .controls {
   display: flex;
@@ -190,4 +242,5 @@ footer {
   font-weight: 600;
 }
 .mv-cell.taken { color: #6c7086; }
-.mv-cell.chosen { background: #a6e3a1; color: #1e1e2e; }
+.mv-cell.best { outline: 2px solid #89b4fa; outline-offset: -2px; }
+.mv-cell.chosen { background: #a6e3a1; color: #1e1e2e; outline: 2px solid #a6e3a1; }

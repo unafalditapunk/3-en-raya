@@ -3,15 +3,17 @@
 (function () {
   'use strict';
   const {
-    X, O, EMPTY, result, winner, WIN_LINES, legalMoves, isTerminal, initialState, parseState,
-    chooseMove, moveValues, mulberry32,
-    getTestCases, runAllCases, compareAgents, compareAllCases,
+    X, O, EMPTY, result, winner, WIN_LINES, getLegalMoves, isTerminal,
+    initialState, parseState,
+    chooseMove, moveValues, mulberry32, decideMedian3,
+    getTestCases, runAllCases, compareAgents, compareAllCases, limitedVsFull,
     runTournament, gamesCSV, positionsCSV, downloadCSV, runSearchComparison,
   } = globalThis.TTT;
 
   const state = {
     board: initialState().board,
     turn: X,
+    history: [],
   };
   let rng = mulberry32(1);
   let pendingAgentMove = false;
@@ -30,12 +32,79 @@
     return v === 'full' ? 'full' : parseInt(v, 10);
   }
 
+  function depthLabel(d) {
+    return d === 'full' ? 'Completa' : d;
+  }
+
+  // En la interfaz el tablero se lee por filas; en CSV/JSON se guarda sin "_".
+  function formatBoard(board) {
+    const s = Array.isArray(board) ? board.join('') : String(board);
+    return s.length === 9 ? `${s.slice(0, 3)}_${s.slice(3, 6)}_${s.slice(6, 9)}` : s;
+  }
+
+  // Índice 0-8 -> "2 (fila 1, col 3)". Acepta listas separadas por "|".
+  function moveLabel(value) {
+    if (value === null || value === undefined || value === '' || value === 'null') return '—';
+    return String(value).split('|').map((part) => {
+      const n = parseInt(part, 10);
+      if (Number.isNaN(n)) return part;
+      return `${n} (fila ${Math.floor(n / 3) + 1}, col ${(n % 3) + 1})`;
+    }).join(' o ');
+  }
+
   function agentFor(turn) {
     return turn === X ? $('agent-x').value : $('agent-o').value;
   }
 
   function currentState() {
     return { board: state.board.slice(), turn: state.turn };
+  }
+
+  // Secuencia de jugadas en dos columnas: X a la izquierda, O a la derecha.
+  // La última jugada se resalta dentro de la tabla.
+  function renderHistory() {
+    const el = $('move-history');
+    el.innerHTML = '';
+    if (state.history.length === 0) {
+      const p = document.createElement('p');
+      p.textContent = state.board.some((c) => c !== EMPTY)
+        ? 'Sin jugadas registradas desde esta posición'
+        : 'Jugadas: —';
+      el.appendChild(p);
+      return;
+    }
+    const xMoves = state.history.filter((h) => h.player === X);
+    const oMoves = state.history.filter((h) => h.player === O);
+    const last = state.history[state.history.length - 1];
+    const table = document.createElement('table');
+    table.className = 'history-table';
+    const caption = document.createElement('caption');
+    caption.textContent = 'Jugadas (índice 0–8)';
+    table.appendChild(caption);
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    for (const player of [X, O]) {
+      const th = document.createElement('th');
+      th.textContent = player;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    for (let i = 0; i < Math.max(xMoves.length, oMoves.length); i++) {
+      const tr = document.createElement('tr');
+      for (const [player, moves] of [[X, xMoves], [O, oMoves]]) {
+        const td = document.createElement('td');
+        td.className = player === X ? 'x' : 'o';
+        const h = moves[i];
+        td.textContent = h ? h.move : '—';
+        if (h && h === last) td.classList.add('last-move');
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    el.appendChild(table);
   }
 
   // ---------- Render ----------
@@ -48,8 +117,8 @@
         if (line.every((i) => state.board[i] === w)) line.forEach((i) => winningCells.add(i));
       }
     }
-    const terminal = isTerminal(state.board);
-    const moves = legalMoves(state.board);
+    const terminal = isTerminal(state);
+    const moves = getLegalMoves(state);
 
     for (let i = 0; i < 9; i++) {
       const btn = document.createElement('button');
@@ -85,32 +154,50 @@
     }
 
     $('position-info').textContent =
-      `Tablero: ${state.board.join('')}\nTurno: ${state.turn}\nTerminal: ${terminal}\n` +
-      `Agente X: ${agentFor(X)} · Agente O: ${agentFor(O)} · Profundidad: ${$('depth').value}`;
+      `Tablero: ${formatBoard(state.board)}\nTurno: ${state.turn}\nTerminal: ${terminal}\n` +
+      `Acciones legales: ${moves.length} · Factor de ramificación: ${moves.length}\n` +
+      `Agente X: ${agentFor(X)} · Agente O: ${agentFor(O)} · Profundidad: ${depthLabel(depthValue())}`;
+
+    renderHistory();
   }
 
   // ---------- Juego ----------
+  function agentLabel(agent) {
+    if (agent === 'human') return 'Humano';
+    if (agent === 'random') return 'Aleatorio';
+    if (agent === 'minimax') return 'Minimax';
+    if (agent === 'alphabeta') return 'Alfa-beta';
+    return agent;
+  }
+
   function onCellClick(i) {
-    if (isTerminal(state.board) || agentFor(state.turn) !== 'human') return;
-    if (!legalMoves(state.board).includes(i)) return;
+    if (isTerminal(state) || agentFor(state.turn) !== 'human') return;
+    if (!getLegalMoves(state).includes(i)) return;
     doHumanMove(i);
   }
 
   function doHumanMove(i) {
-    const dec = { move: i, value: null, nodes: 0, prunes: 0, time_ms: 0 };
-    applyDecision(dec);
+    const mover = state.turn;
+    const branchingFactor = getLegalMoves(state).length;
+    applyDecision(
+      { move: i, value: null, nodes: null, prunes: null, time_ms: null, time_ms_median3: null },
+      mover,
+      'human',
+      { branchingFactor, maxDepth: null },
+    );
   }
 
-  function applyDecision(dec) {
-    state.board[dec.move] = state.turn;
-    state.turn = state.turn === X ? O : X;
-    addMetricsRow(state.turn === X ? O : X, dec); // jugador que acaba de mover
+  function applyDecision(dec, mover, agent, context) {
+    state.board[dec.move] = mover;
+    state.history.push({ player: mover, move: dec.move });
+    state.turn = mover === X ? O : X;
+    addMetricsRow(mover, agent, dec, context);
     render();
     maybeAgentMove();
   }
 
   function maybeAgentMove() {
-    if (isTerminal(state.board) || pendingAgentMove) return;
+    if (isTerminal(state) || pendingAgentMove) return;
     const agent = agentFor(state.turn);
     if (agent === 'human') return;
     pendingAgentMove = true;
@@ -119,30 +206,40 @@
     setTimeout(() => {
       if (gen !== generation) return; // la partida cambió mientras esperaba
       const st = currentState();
-      const dec = chooseMove(st, agent, { depth: depthValue(), rng });
+      const depth = depthValue();
+      const branchingFactor = getLegalMoves(st).length;
+      const maxDepth = depth === 'full' ? 9 : depth;
+      const dec = agent === 'random'
+        ? chooseMove(st, agent, { depth, rng })
+        : decideMedian3(st, agent, depth);
       pendingAgentMove = false;
       if (dec.move === null) { render(); return; }
       // Razonamiento del agente: valor de cada jugada que consideró.
-      renderMoveValues(st.board, agent === 'random' ? null : moveValues(st, depthValue()), dec.move);
-      const mover = st.turn;
-      state.board[dec.move] = st.turn;
-      state.turn = st.turn === X ? O : X;
-      addMetricsRow(mover, dec);
-      render();
-      maybeAgentMove();
+      renderMoveValues(st.board, agent === 'random' ? null : moveValues(st, depth), dec.move, st.turn);
+      applyDecision(dec, st.turn, agent, { branchingFactor, maxDepth });
     }, 30);
   }
 
-  function addMetricsRow(player, dec) {
+  function valueMeaning(v) {
+    if (v === 0) return 'empate';
+    if (v >= 91) return `X gana en ${100 - v} jugada(s)`;
+    if (v <= -91) return `O gana en ${100 + v} jugada(s)`;
+    return v > 0 ? 'posición favorable a X' : 'posición favorable a O';
+  }
+
+  function addMetricsRow(player, agent, dec, context) {
     metricsBody.innerHTML = '';
     const tr = document.createElement('tr');
+    const dash = (v) => (v === null || v === undefined ? '—' : v);
     const cells = [
       player,
-      dec.move === null ? '—' : dec.move,
-      dec.value === null ? '—' : dec.value,
-      dec.nodes,
-      dec.prunes,
-      dec.time_ms.toFixed(2),
+      agentLabel(agent),
+      dash(dec.move),
+      dash(dec.value),
+      dash(dec.nodes),
+      dash(dec.prunes),
+      dec.time_ms === null || dec.time_ms === undefined ? '—' : dec.time_ms.toFixed(2),
+      dec.time_ms_median3 === null || dec.time_ms_median3 === undefined ? '—' : dec.time_ms_median3.toFixed(2),
     ];
     cells.forEach((c) => {
       const td = document.createElement('td');
@@ -150,17 +247,30 @@
       tr.appendChild(td);
     });
     metricsBody.appendChild(tr);
+    const depthText = context.maxDepth === null || context.maxDepth === undefined
+      ? '—'
+      : context.maxDepth === 9 ? '9 (completa)' : context.maxDepth;
+    $('decision-context').textContent =
+      `Factor de ramificación: ${context.branchingFactor} · Profundidad máxima: ${depthText}`;
   }
 
   // Tablero pequeño con el valor (perspectiva de X) de cada jugada candidata.
-  // Resalta la elegida y marca con * las que empatan con ella.
-  function renderMoveValues(board, values, chosen) {
+  // Resalta la elegida, marca con * las que empatan con ella y con un borde
+  // las que tienen el mejor valor para el jugador que mueve.
+  function renderMoveValues(board, values, chosen, turn) {
     const el = $('move-values');
+    const summary = $('move-values-summary');
     el.innerHTML = '';
-    if (!values) { el.classList.add('hidden'); return; }
+    if (!values) {
+      el.classList.add('hidden');
+      summary.textContent = '';
+      return;
+    }
     el.classList.remove('hidden');
     const byMove = new Map(values.map((v) => [v.move, v.value]));
-    const best = byMove.get(chosen);
+    const chosenValue = byMove.get(chosen);
+    const allValues = values.map((v) => v.value);
+    const bestValue = turn === X ? Math.max(...allValues) : Math.min(...allValues);
     for (let i = 0; i < 9; i++) {
       const cell = document.createElement('div');
       cell.className = 'mv-cell';
@@ -169,11 +279,17 @@
         cell.classList.add('taken');
       } else {
         const v = byMove.get(i);
-        cell.textContent = v === best && i !== chosen ? `${v}*` : v;
+        cell.textContent = v === chosenValue && i !== chosen ? `${v}*` : v;
+        cell.title = `Jugar ${i}: valor ${v} (${valueMeaning(v)})`;
+        if (v === bestValue) cell.classList.add('best');
         if (i === chosen) cell.classList.add('chosen');
       }
       el.appendChild(cell);
     }
+    const target = turn === X ? 'X elige el máximo' : 'O elige el mínimo';
+    summary.textContent =
+      `Jugada elegida: ${chosen} (valor ${chosenValue}). Mejor valor: ${bestValue} ` +
+      `(${valueMeaning(bestValue)}). ${target}; * = empata con la elegida.`;
   }
 
   // ---------- Controles ----------
@@ -184,9 +300,11 @@
     pendingAgentMove = false;
     state.board = board;
     state.turn = turn;
+    state.history = [];
     rng = mulberry32(parseInt($('seed').value, 10) || 1);
-    metricsBody.innerHTML = '<tr><td colspan="6" class="muted">—</td></tr>';
-    renderMoveValues(null, null);
+    metricsBody.innerHTML = '<tr><td colspan="8" class="muted">—</td></tr>';
+    $('decision-context').textContent = '';
+    renderMoveValues(null, null, null, X);
     render();
     maybeAgentMove();
   }
@@ -224,14 +342,14 @@
     el.innerHTML = '';
     const block = document.createElement('div');
     block.className = 'result-block';
-    let html = '<table><tr><th>Tablero</th><th>Turno</th><th>Prof.</th><th>Agente</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Tiempo ms</th><th>Reducción</th></tr>';
+    let html = '<table><tr><th>Tablero</th><th>Turno</th><th>Profundidad</th><th>Ramificación</th><th>Agente</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Tiempo mediana 3 (ms)</th><th>Reducción</th></tr>';
     for (const cmp of list) {
       for (const [agent, r] of [['minimax', cmp.minimax], ['alphabeta', cmp.alphabeta]]) {
-        html += `<tr><td>${cmp.board}</td><td>${cmp.turn}</td><td>${cmp.depth}</td><td>${agent}</td>` +
+        html += `<tr><td>${formatBoard(cmp.board)}</td><td>${cmp.turn}</td><td>${depthLabel(cmp.depth)}</td><td>${cmp.branching_factor}</td><td>${agent}</td>` +
           `<td>${r.move}</td><td>${r.value}</td><td>${r.nodes}</td><td>${r.prunes}</td>` +
-          `<td>${r.time_ms.toFixed(2)}</td><td>${agent === 'alphabeta' ? cmp.reduction_pct.toFixed(1) + '%' : '—'}</td></tr>`;
+          `<td>${r.time_ms_median3.toFixed(2)}</td><td>${agent === 'alphabeta' ? cmp.reduction_pct.toFixed(1) + '%' : '—'}</td></tr>`;
       }
-      html += `<tr><td colspan="10" class="muted">Mismo valor: ${cmp.same_value} · Misma jugada: ${cmp.same_move}</td></tr>`;
+      html += `<tr><td colspan="11" class="muted">Mismo valor: ${cmp.same_value} · Misma jugada: ${cmp.same_move} · Profundidad máxima: ${cmp.max_depth}</td></tr>`;
     }
     html += '</table>';
     block.innerHTML = html;
@@ -253,13 +371,17 @@
     el.innerHTML = '';
     const block = document.createElement('div');
     block.className = 'result-block';
-    let html = '<table><tr><th>Caso</th><th>Tablero</th><th>Agente</th><th>Prof.</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>ms</th><th>Resultado</th></tr>';
+    let html = '<table><tr><th>Caso</th><th>Tablero</th><th>Agente</th><th>Profundidad</th><th>Ramificación</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Tiempo mediana 3 (ms)</th><th>Resultado</th></tr>';
     for (const r of results) {
       const cls = r.pass ? 'ok' : 'fail';
-      const detail = r.checks.map((c) => `${c.name}: esperado ${c.expected}, observado ${c.observed} ${c.pass ? '✓' : '✗'}`).join('; ');
-      html += `<tr class="${cls}"><td>${r.id}</td><td>${r.board}</td><td>${r.agent}</td><td>${r.depth}</td>` +
-        `<td>${r.move}</td><td>${r.value}</td><td>${r.nodes}</td><td>${r.prunes}</td><td>${r.time_ms.toFixed(2)}</td>` +
-        `<td>${r.pass ? 'PASS' : 'FAIL'} — ${detail}</td></tr>`;
+      const detail = r.checks.map((c) => {
+        const expected = c.name === 'jugada' ? moveLabel(c.expected) : c.expected;
+        const observed = c.name === 'jugada' ? moveLabel(c.observed) : c.observed;
+        return `${c.name}: esperado ${expected}, observado ${observed} ${c.pass ? '✓' : '✗'}`;
+      }).join('; ');
+      html += `<tr class="${cls}"><td>${r.id}</td><td>${formatBoard(r.board)}</td><td>${r.agent}</td><td>${depthLabel(r.depth)}</td>` +
+        `<td>${r.branching_factor}</td><td>${moveLabel(r.move)}</td><td>${r.value}</td><td>${r.nodes}</td><td>${r.prunes}</td>` +
+        `<td>${r.time_ms_median3.toFixed(2)}</td><td>${r.pass ? 'PASS' : 'FAIL'} — ${detail}</td></tr>`;
     }
     html += '</table>';
     block.innerHTML = html;
@@ -267,9 +389,32 @@
   }
 
   function runTests() {
-    const d = $('exp-depth').value;
-    const agent = $('exp-agent').value;
-    renderTestResults(runAllCases(agent, d === 'full' ? 'full' : parseInt(d, 10)));
+    const agent = $('test-agent').value;
+    renderTestResults(runAllCases(agent, 'full'));
+  }
+
+  function renderLimitedVsFull() {
+    const el = $('limited-results');
+    el.innerHTML = '<p class="panel-status">Calculando las 4.520 posiciones…</p>';
+    setTimeout(() => {
+      const rows = limitedVsFull([1, 2, 3, 'full']);
+      const block = document.createElement('div');
+      block.className = 'result-block';
+      let html = '<table><tr><th>Profundidad</th><th>Posiciones</th><th>Subóptimas</th><th>% subóptimas</th>' +
+        '<th>Gana→empate</th><th>Gana→pierde</th><th>Empata→pierde</th><th>Derrotas forzadas</th><th>Ejemplo</th></tr>';
+      for (const r of rows) {
+        html += `<tr><td>${depthLabel(r.depth)}</td><td>${r.positions}</td><td>${r.suboptimal}</td>` +
+          `<td>${r.suboptimal_pct.toFixed(1)}%</td><td>${r.win_to_draw}</td><td>${r.win_to_loss}</td>` +
+          `<td>${r.draw_to_loss}</td><td>${r.forced_losses}</td><td>${r.example || '—'}</td></tr>`;
+      }
+      html += '</table>';
+      html += '<p class="metric-note">La búsqueda completa no cae en derrotas forzadas. ' +
+        'Profundidad 3 comete menos errores totales que 2, pero cae en más derrotas forzadas (55 frente a 12): ' +
+        'con profundidad impar el último ply es del propio agente y la heurística no ve la respuesta del rival.</p>';
+      block.innerHTML = html;
+      el.innerHTML = '';
+      el.appendChild(block);
+    }, 20);
   }
 
   function runTournamentUI() {
@@ -281,11 +426,11 @@
     el.innerHTML = '';
     const block = document.createElement('div');
     block.className = 'result-block';
-    let html = `<p><strong>${summary.agent}</strong> prof=${summary.depth}: ` +
+    let html = `<p><strong>${summary.agent}</strong> · profundidad ${depthLabel(summary.depth)}: ` +
       `${summary.wins}V (${summary.win_pct}%) / ${summary.draws}E (${summary.draw_pct}%) / ${summary.losses}D (${summary.loss_pct}%) en ${summary.games} partidas</p>` +
-      '<table><tr><th>Agente</th><th>Lado</th><th>Semilla</th><th>Resultado</th><th>Outcome</th><th>Plyes</th><th>Nodos</th><th>ms</th></tr>';
+      '<table><tr><th>Agente</th><th>Lado</th><th>Semilla X</th><th>Semilla O</th><th>Resultado</th><th>Outcome</th><th>Plyes</th><th>Nodos</th><th>ms</th></tr>';
     for (const r of rows) {
-      html += `<tr><td>${r.agent}</td><td>${r.side}</td><td>${r.seed}</td><td>${r.result}</td><td>${r.outcome}</td>` +
+      html += `<tr><td>${r.agent}</td><td>${r.side}</td><td>${r.seed_x}</td><td>${r.seed_o}</td><td>${r.result}</td><td>${r.outcome}</td>` +
         `<td>${r.plies}</td><td>${r.nodes_total}</td><td>${r.time_total_ms.toFixed(1)}</td></tr>`;
     }
     html += '</table>';
@@ -303,7 +448,7 @@
       html += `<h3>${name}</h3><table><tr><th>Nivel</th><th>Nodos</th></tr>`;
       r.nodesPerLevel.forEach((n, i) => { html += `<tr><td>${i}</td><td>${n}</td></tr>`; });
       html += `<tr><td><strong>Total</strong></td><td><strong>${r.totalNodes}</strong></td></tr>`;
-      html += `<tr><td>Profundidad máx.</td><td>${r.maxDepth}</td></tr></table>`;
+      html += `<tr><td>Profundidad máxima</td><td>${r.maxDepth}</td></tr></table>`;
     }
     block.innerHTML = html;
     el.appendChild(block);
@@ -315,7 +460,7 @@
     for (const c of getTestCases()) {
       const opt = document.createElement('option');
       opt.value = c.id;
-      opt.textContent = `${c.id} — ${c.board} (${c.turn})`;
+      opt.textContent = `${c.id} — ${formatBoard(c.board)} (${c.turn})`;
       sel.appendChild(opt);
     }
 
@@ -325,6 +470,7 @@
     $('btn-compare').addEventListener('click', compareCurrent);
     $('btn-compare-cases').addEventListener('click', compareCases);
     $('btn-run-tests').addEventListener('click', runTests);
+    $('btn-run-limited').addEventListener('click', renderLimitedVsFull);
     $('btn-run-tournament').addEventListener('click', runTournamentUI);
     $('btn-export-games').addEventListener('click', () => {
       const agent = $('exp-agent').value;

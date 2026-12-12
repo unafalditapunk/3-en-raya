@@ -17,6 +17,7 @@
     <section class="panel game-panel">
       <div id="turn-indicator" class="turn-indicator">Turno: X</div>
       <div id="board" class="board"></div>
+      <div id="move-history" class="move-history"></div>
       <div id="game-result" class="game-result"></div>
 
       <div class="controls">
@@ -58,24 +59,59 @@
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel metrics-panel">
       <h2>Última decisión</h2>
-      <table id="metrics-table">
-        <thead>
-          <tr><th>Jugador</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Tiempo (ms)</th></tr>
-        </thead>
-        <tbody id="metrics-body">
-          <tr><td colspan="6" class="muted">—</td></tr>
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table id="metrics-table">
+          <thead>
+            <tr>
+              <th>Jugador</th><th>Agente</th><th>Jugada</th><th>Valor</th>
+              <th>Nodos</th><th>Podas</th><th>Tiempo 1 ejec. (ms)</th>
+              <th>Tiempo mediana 3 (ms)</th>
+            </tr>
+          </thead>
+          <tbody id="metrics-body">
+            <tr><td colspan="8" class="muted">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p id="decision-context" class="metric-note"></p>
+
       <h2>Valores por jugada (perspectiva de X)</h2>
-      <p class="muted">Lo que el agente calculó antes de mover: la casilla resaltada es la elegida; * = empata con ella.</p>
+      <p class="muted">
+        Cada número es el valor de jugar esa casilla. X elige el mayor; O el menor.
+        <strong>*</strong> = empata con la elegida; borde azul = mejor valor.
+      </p>
       <div id="move-values" class="mini-board hidden"></div>
+      <p id="move-values-summary" class="metric-note"></p>
+
+      <details class="metric-note">
+        <summary>¿Cómo leer estas métricas?</summary>
+        <ul>
+          <li>
+            <strong>Valor:</strong> 99 = X gana en 1 jugada; 94 = X gana en 6;
+            0 = empate; −99 = O gana en 1. En general, 100 − n = X gana en n jugadas
+            y −(100 − n) = O gana en n. Entre −9 y 9 son valores heurísticos de
+            posiciones no terminales. X maximiza; O minimiza.
+          </li>
+          <li>
+            <strong>Podas:</strong> un corte alfa-beta no siempre ahorra nodos; la
+            eficiencia se mide con la reducción porcentual en la comparación.
+          </li>
+          <li>
+            <strong>Tiempo:</strong> una ejecución de la última decisión y la mediana de 3.
+          </li>
+          <li>
+            <strong>Profundidad máxima:</strong> límite de acciones consecutivas exploradas.
+          </li>
+        </ul>
+      </details>
+
       <h2>Posición actual</h2>
       <pre id="position-info"></pre>
     </section>
 
-    <section class="panel">
+    <section class="panel panel-wide">
       <h2>Comparar Minimax vs Alfa-beta</h2>
       <p class="muted">Sobre la posición actual del tablero, misma profundidad, evaluación, orden y desempate. Sin caché compartido.</p>
       <div class="actions">
@@ -85,13 +121,37 @@
       <div id="compare-results"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel panel-wide">
       <h2>Pruebas de casos</h2>
-      <button id="btn-run-tests">Ejecutar pruebas de casos</button>
+      <div class="controls">
+        <label>Agente de pruebas
+          <select id="test-agent">
+            <option value="minimax">Minimax</option>
+            <option value="alphabeta" selected>Alfa-beta</option>
+          </select>
+        </label>
+        <button id="btn-run-tests">Ejecutar pruebas de casos</button>
+      </div>
+      <p class="muted">
+        Los 6 casos se validan con búsqueda completa; la profundidad del panel
+        Experimentos no afecta esta suite. Las jugadas se muestran como índice 0–8
+        y como fila/columna (1-based); el CSV conserva el índice.
+      </p>
       <div id="test-results"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel panel-wide">
+      <h2>Búsqueda limitada vs completa</h2>
+      <p class="muted">
+        Compara la jugada limitada con la óptima completa en las 4.520 posiciones
+        alcanzables no terminales. Una <strong>derrota forzada</strong> es una
+        jugada que convierte una posición no perdedora en perdedora.
+      </p>
+      <button id="btn-run-limited">Ejecutar comparación</button>
+      <div id="limited-results"></div>
+    </section>
+
+    <section class="panel panel-wide">
       <h2>Experimentos</h2>
       <div class="controls">
         <label>Agente
@@ -117,7 +177,7 @@
       <div id="tournament-results"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel panel-wide">
       <h2>Búsqueda no adversaria (BFS / DFS / DLS)</h2>
       <p class="muted">Exploración del árbol de juego hasta profundidad 2 desde la posición inicial, comparada con la recursión de Minimax.</p>
       <button id="btn-run-search">Ejecutar comparación</button>
@@ -127,6 +187,7 @@
 
   <footer>
     <p>Un ply = una acción/turno individual. Llamada recursiva = 1 nodo (incluye terminales y cortes).</p>
+    <p>Tiempo: 1 ejecución en la última decisión; mediana de 3 en experimentos. Profundidad máxima = límite de acciones consecutivas que explora la búsqueda.</p>
   </footer>
 
   <!-- Scripts clásicos (no type="module") para que la página funcione abriendo
