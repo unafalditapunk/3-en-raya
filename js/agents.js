@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const TTT = (globalThis.TTT = globalThis.TTT || {});
-  const { X, EMPTY, result, legalMoves, applyMove, isTerminal, terminalValue, evaluate } = TTT;
+  const { X, O, result, player, initialState, legalMoves, applyMove, isTerminal, terminalValue, evaluate } = TTT;
 
   // PRNG determinista (mulberry32) para partidas reproducibles.
   function mulberry32(seed) {
@@ -73,7 +73,7 @@
 
     const d = depth === 'full' ? Infinity : depth;
     const prune = agent === 'alphabeta';
-    const maximizing = state.turn === X;
+    const maximizing = player(state) === X;
 
     // La raíz es una llamada más: cuenta 1 nodo, igual que en el árbol de BFS.
     m.nodes++;
@@ -103,24 +103,40 @@
     return { move: bestMove, value: bestVal, nodes: m.nodes, prunes: m.prunes, time_ms: now() - t0 };
   }
 
-  // Ejecuta una partida completa entre dos configuraciones de agente.
-  // agentSpec = {type:'random'|'minimax'|'alphabeta', depth}
-  // Devuelve {winner:'X'|'O'|'draw', plies:[{player,move,value,nodes,prunes,time_ms}], seed}
-  function playGame(specX, specO, seed = 1) {
-    const rng = mulberry32(seed);
-    let state = { board: Array(9).fill(EMPTY), turn: X };
-    const plies = [];
-    let guard = 0;
-    while (!isTerminal(state.board) && guard++ < 20) {
-      const spec = state.turn === X ? specX : specO;
-      const agentRng = spec.type === 'random' ? mulberry32((seed * 7919 + plies.length * 104729) >>> 0) : rng;
-      const dec = chooseMove(state, spec.type, { depth: spec.depth ?? 'full', rng: agentRng });
-      if (dec.move === null) break;
-      plies.push({ player: state.turn, move: dec.move, value: dec.value, nodes: dec.nodes, prunes: dec.prunes, time_ms: dec.time_ms });
-      state = applyMove(state, dec.move);
-    }
-    return { winner: result(state.board) ?? 'draw', plies, seed, finalBoard: state.board };
+  // Valor minimax exacto de cada jugada legal (sin poda: con alfa-beta los
+  // valores de las jugadas no elegidas serían cotas). Muestra por qué el agente
+  // elige lo que elige y qué jugadas empatan.
+  function moveValues(state, depth = 'full') {
+    const d = depth === 'full' ? Infinity : depth;
+    const m = { nodes: 0, prunes: 0 };
+    return legalMoves(state.board).map((mv) => {
+      const c = applyMove(state, mv);
+      return { move: mv, value: minimax(c.board, c.turn, d - 1, 1, -Infinity, Infinity, m, false) };
+    });
   }
 
-  Object.assign(TTT, { mulberry32, chooseMove, playGame });
+  // Interfaz común de agente: act(estado) -> decisión. El ciclo del juego no
+  // sabe qué agente tiene delante: le pasa lo que percibe y aplica lo que decide.
+  // spec = {type:'random'|'minimax'|'alphabeta', depth}
+  function createAgent({ type, depth = 'full' }, seed = 1) {
+    const rng = mulberry32(seed);
+    return { type, depth, act: (state) => chooseMove(state, type, { depth, rng }) };
+  }
+
+  // Ciclo agente-entorno: percibir el estado, decidir con act() y actuar.
+  // Devuelve {winner:'X'|'O'|'draw', plies:[{player,move,value,nodes,prunes,time_ms}], seed}
+  function playGame(specX, specO, seed = 1, start = initialState()) {
+    const agents = { [X]: createAgent(specX, seed), [O]: createAgent(specO, seed + 1) };
+    let state = { board: start.board.slice(), turn: start.turn };
+    const plies = [];
+    while (!isTerminal(state.board)) {
+      const mover = player(state);             // percibir
+      const dec = agents[mover].act(state);    // decidir
+      plies.push({ player: mover, ...dec });
+      state = applyMove(state, dec.move);      // actuar
+    }
+    return { winner: result(state.board), plies, seed, finalBoard: state.board };
+  }
+
+  Object.assign(TTT, { mulberry32, chooseMove, moveValues, createAgent, playGame });
 })();

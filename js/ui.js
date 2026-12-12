@@ -4,7 +4,7 @@
   'use strict';
   const {
     X, O, EMPTY, result, winner, WIN_LINES, legalMoves, isTerminal, initialState, parseState,
-    chooseMove, mulberry32,
+    chooseMove, moveValues, mulberry32,
     getTestCases, runAllCases, compareAgents, compareAllCases,
     runTournament, gamesCSV, positionsCSV, downloadCSV, runSearchComparison,
   } = globalThis.TTT;
@@ -12,7 +12,6 @@
   const state = {
     board: initialState().board,
     turn: X,
-    history: [],
   };
   let rng = mulberry32(1);
   let pendingAgentMove = false;
@@ -120,12 +119,11 @@
     setTimeout(() => {
       if (gen !== generation) return; // la partida cambió mientras esperaba
       const st = currentState();
-      const dec = chooseMove(st, agent, {
-        depth: depthValue() === 'full' ? 'full' : depthValue(),
-        rng,
-      });
+      const dec = chooseMove(st, agent, { depth: depthValue(), rng });
       pendingAgentMove = false;
       if (dec.move === null) { render(); return; }
+      // Razonamiento del agente: valor de cada jugada que consideró.
+      renderMoveValues(st.board, agent === 'random' ? null : moveValues(st, depthValue()), dec.move);
       const mover = st.turn;
       state.board[dec.move] = st.turn;
       state.turn = st.turn === X ? O : X;
@@ -154,6 +152,30 @@
     metricsBody.appendChild(tr);
   }
 
+  // Tablero pequeño con el valor (perspectiva de X) de cada jugada candidata.
+  // Resalta la elegida y marca con * las que empatan con ella.
+  function renderMoveValues(board, values, chosen) {
+    const el = $('move-values');
+    el.innerHTML = '';
+    if (!values) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const byMove = new Map(values.map((v) => [v.move, v.value]));
+    const best = byMove.get(chosen);
+    for (let i = 0; i < 9; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'mv-cell';
+      if (board[i] !== EMPTY) {
+        cell.textContent = board[i];
+        cell.classList.add('taken');
+      } else {
+        const v = byMove.get(i);
+        cell.textContent = v === best && i !== chosen ? `${v}*` : v;
+        if (i === chosen) cell.classList.add('chosen');
+      }
+      el.appendChild(cell);
+    }
+  }
+
   // ---------- Controles ----------
   // Pone un tablero nuevo (inicial o cargado), descarta jugadas de IA
   // pendientes y deja que mueva la IA si le toca.
@@ -162,9 +184,9 @@
     pendingAgentMove = false;
     state.board = board;
     state.turn = turn;
-    state.history = [];
     rng = mulberry32(parseInt($('seed').value, 10) || 1);
     metricsBody.innerHTML = '<tr><td colspan="6" class="muted">—</td></tr>';
+    renderMoveValues(null, null);
     render();
     maybeAgentMove();
   }

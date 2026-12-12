@@ -170,3 +170,24 @@ footer {
   flex-wrap: wrap;
   gap: .6rem;
 }
+
+/* Valores por jugada de la última decisión */
+.mini-board {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  gap: 4px;
+  margin-bottom: 1rem;
+}
+.mini-board.hidden { display: none; }
+.mv-cell {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #313244;
+  border-radius: 6px;
+  font-size: .85rem;
+  font-weight: 600;
+}
+.mv-cell.taken { color: #6c7086; }
+.mv-cell.chosen { background: #a6e3a1; color: #1e1e2e; }
