@@ -1,6 +1,15 @@
 // Reglas del juego de tres en raya.
 // Estado: { board: array[9] con 'X' | 'O' | '.', turn: 'X' | 'O' }
 //
+// Definición formal del juego y dónde está cada función:
+//   S0  (estado inicial)  -> initialState()
+//   PLAYER(s)             -> player(state)
+//   ACTIONS(s)            -> legalMoves(board)
+//   RESULT(s, a)          -> applyMove(state, a)   (devuelve un estado nuevo)
+//   TERMINAL-TEST(s)      -> isTerminal(board)
+//   UTILITY(s)            -> terminalValue(board, ply) en evaluation.js
+// Ojo: result(board) NO es RESULT(s, a); devuelve el desenlace ('X' | 'O' | 'draw' | null).
+//
 // Script clásico (sin import/export) para que index.html funcione abriéndolo
 // con doble clic (file://). Todo se publica en el espacio de nombres global
 // TTT. En Node se carga con `import './js/game.js'` y se lee globalThis.TTT.
@@ -24,12 +33,13 @@
     return { board: Array(9).fill(EMPTY), turn: X };
   }
 
-  function cloneState(state) {
-    return { board: state.board.slice(), turn: state.turn };
+  // PLAYER(s): a quién le toca mover.
+  function player(state) {
+    return state.turn;
   }
 
-  function other(player) {
-    return player === X ? O : X;
+  function other(p) {
+    return p === X ? O : X;
   }
 
   function winner(board) {
@@ -73,10 +83,6 @@
     return clean.split('').map((c) => (c === '.' || c === '-' || c === '0' || c === '_' ? EMPTY : c));
   }
 
-  function boardToString(board) {
-    return board.join('');
-  }
-
   function parseState(input) {
     // Acepta {board: 'XOX...', turn: 'X'} o {board: [...], turn: 'X'}
     const board = Array.isArray(input.board) ? input.board.slice() : boardFromString(input.board);
@@ -87,7 +93,7 @@
 
   Object.assign(TTT, {
     EMPTY, X, O, WIN_LINES,
-    initialState, cloneState, other, winner, result, isTerminal,
-    legalMoves, applyMove, boardFromString, boardToString, parseState,
+    initialState, player, other, winner, result, isTerminal,
+    legalMoves, applyMove, boardFromString, parseState,
   });
 })();
