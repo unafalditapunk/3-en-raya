@@ -26,14 +26,21 @@ npm run experiments    # o: node scripts/run_experiments.mjs
 
 ## Motor del juego (definición formal)
 
-| Elemento | Función (`js/game.js`) |
+| Elemento | Función |
 |---|---|
-| S₀, estado inicial | `initialState()` |
-| PLAYER(s), a quién le toca | `player(state)` |
-| ACTIONS(s), jugadas legales | `legalMoves(board)` |
+| S₀, estado inicial | `initialState()` en `js/game.js` |
+| PLAYER(s), a quién le toca | `getCurrentPlayer(state)` en `js/game.js` |
+| ACTIONS(s), jugadas legales | `getLegalMoves(state)` en `js/game.js` |
 | RESULT(s, a), estado siguiente | `applyMove(state, a)` (devuelve un estado nuevo, no modifica el anterior) |
-| TERMINAL-TEST(s) | `isTerminal(board)` |
-| UTILITY(s) | `terminalValue(board, ply)` en `js/evaluation.js` |
+| TERMINAL-TEST(s) | `isTerminal(state)` en `js/game.js` |
+| UTILITY(s) | `utility(state, ply)` en `js/evaluation.js` |
+| Evaluación no terminal | `evaluate(state)` en `js/evaluation.js` |
+
+Los nombres siguen la lista de funciones fundamentales de la profesora. En el
+código, cada declaración conserva un comentario inmediato con el nombre anterior
+para trazabilidad: `getCurrentPlayer` antes era `player`, `getLegalMoves` antes era
+`legalMoves`, `isTerminal` antes recibía un tablero, `utility` antes era
+`terminalValue` y `evaluate` antes recibía un tablero.
 
 Ojo: `result(board)` no es RESULT(s, a); devuelve el desenlace (`'X'`, `'O'`, `'draw'` o `null`).
 
@@ -79,15 +86,52 @@ Desde la perspectiva de X (`js/evaluation.js`):
 ## Interfaz
 
 - Tablero humano vs IA (o IA vs IA), indicador de turno y resultado.
+- **Historial de jugadas en dos columnas** debajo del tablero: X a la izquierda y
+  O a la derecha, con la última jugada resaltada. Se reemplazó el resaltado de una
+  sola casilla porque la IA responde de inmediato y casi siempre terminaba
+  mostrando solo su propia jugada.
+- Diseño adaptable: desde 1300 px el tablero queda a la izquierda y las métricas a
+  la derecha; los paneles con tablas usan todo el ancho y tienen desplazamiento
+  horizontal interno cuando no caben.
 - Selector de agente por lado y profundidad (1, 2, **Completa**).
-- Panel de última decisión: jugada, valor, nodos, podas y tiempo (ms), y **valores por jugada** (lo que calculó el agente para cada casilla, con la elegida resaltada y las que empatan con `*`).
-- Carga de posiciones: casos guardados (`data/test_positions.json`) o JSON libre.
+- Panel de última decisión: jugador, **agente**, jugada, valor, nodos, podas,
+  **tiempo de una ejecución**, **tiempo mediana de 3**, factor de ramificación y
+  profundidad máxima.
+- **Valores por jugada**: cada número es el valor de jugar esa casilla, siempre
+  desde X; la elegida se resalta en verde, `*` marca las que empatan con ella y un
+  borde marca las de mejor valor. Los tooltips explican cada valor. La escala y la
+  explicación de podas/tiempo están en un único desplegable “¿Cómo leer estas
+  métricas?” para no repetir texto.
+- Carga de posiciones: selector de casos (`TEST_CASES` en `js/experiments.js`) o
+  JSON libre. `data/test_positions.json` ya no existe: los casos tienen una sola
+  fuente de verdad en el código.
+- En la interfaz los tableros se muestran como `fila_fila_fila` (por ejemplo
+  `XOX_OOX_XXO`); en CSV y JSON se guardan como 9 caracteres (`XOXOOXXXO`).
 - **Comparar Minimax vs alfa-beta** en la posición actual o en todos los casos.
-- **Pruebas de casos** y **torneo** (10 partidas por agente vs aleatorio, 5 por lado, semillas registradas).
+- **Pruebas de casos** con selector propio de agente. La suite se ejecuta siempre
+  a **profundidad completa**, porque el caso `inicial` espera el empate perfecto;
+  la profundidad del panel Experimentos no la afecta. La columna **Jugada** muestra
+  el índice 0–8 y su fila/columna (base 1); el CSV conserva el índice.
+- **Búsqueda limitada vs completa** sobre las 4.520 posiciones alcanzables.
+- **Torneo** (10 partidas por agente vs aleatorio, 5 por lado, semillas X y O
+  registradas).
 - Descarga de CSV de partidas y posiciones con la configuración elegida.
 - Comparación BFS / DFS / DLS hasta profundidad 2 con nodos por nivel.
 
-## Posiciones de prueba (`data/test_positions.json`)
+## Métricas
+
+| Métrica | Dónde se ve |
+|---|---|
+| Nodos visitados | `nodes` en la UI y en `positions.csv`; cada llamada cuenta 1, incluidos terminales y cortes |
+| Podas | `prunes`; un corte no siempre ahorra nodos, por eso también se muestra la reducción |
+| Tiempo de ejecución | `time_ms` (una ejecución) y `time_ms_median3` (mediana de 3) |
+| Profundidad máxima | `max_depth`; 1, 2 o 9 para búsqueda completa |
+| Factor de ramificación | `branching_factor`: acciones legales desde la posición |
+| Valor de evaluación | `value`, siempre desde X |
+| Tasa de victorias | `games_summary.csv` y resumen del torneo |
+| Reducción de nodos | `reduction_pct = 100 × (1 − N_AB / N_MM)` |
+
+## Posiciones de prueba (`TEST_CASES`)
 
 | id | Tablero | Turno | Esperado |
 |---|---|---|---|
@@ -98,7 +142,11 @@ Desde la perspectiva de X (`js/evaluation.js`):
 | `empate_tablero_lleno` | `XOXOOXXXO` | O | empate |
 | `terminal_con_libres` | `XXX.O....` | O | ya ganó X (terminal con libres) |
 
-Los 6 casos pasan con alfa-beta a profundidad completa (`npm run experiments`).
+Los 6 casos pasan con Minimax y con alfa-beta a profundidad completa
+(`npm run experiments` y la suite de la interfaz). La suite de la interfaz usa
+siempre profundidad completa y su propio selector de agente.
+En la interfaz los tableros se muestran con `_` cada 3 casillas; los CSV y el JSON
+libre conservan el formato de 9 caracteres.
 
 ## Resultados experimentales
 
@@ -106,12 +154,12 @@ Todo sale de `npm run experiments`, que escribe en `results/`:
 
 | Archivo | Contenido |
 |---|---|
-| `tests.csv` | Casos de prueba: tablero, turno, jugada y resultado esperados y observados |
-| `positions.csv` | Minimax vs alfa-beta a profundidad 1, 2 y completa: jugada, valor, nodos, podas, reducción y tiempo (mediana de 3 ejecuciones) |
-| `games.csv` | Cada partida contra el aleatorio: agente, profundidad, lado, semilla, resultado |
+| `tests.csv` | Casos de prueba: tablero, turno, jugada y resultado esperados/observados, valor, nodos, podas, tiempos, factor de ramificación y profundidad máxima |
+| `positions.csv` | Minimax vs alfa-beta a profundidad 1, 2 y completa: jugada, valor, nodos, podas, reducción, factor de ramificación, profundidad máxima y tiempos (una ejecución y mediana de 3) |
+| `games.csv` | Cada partida contra el aleatorio: agente, profundidad, lado, semilla base, semilla X, semilla O, resultado |
 | `games_summary.csv` | Victorias, empates y derrotas por agente y profundidad, con porcentajes |
-| `limited_vs_full.csv` | Búsqueda limitada vs completa en todas las posiciones alcanzables |
-| `search.csv` | BFS / DFS / DLS: nodos por nivel |
+| `limited_vs_full.csv` | Búsqueda limitada vs completa: subóptimas, porcentaje, transiciones y derrotas forzadas |
+| `search.csv` | BFS / DFS / DLS: nodos por nivel, total y profundidad máxima |
 
 ### Minimax vs alfa-beta (profundidad completa, mismas condiciones)
 
@@ -154,12 +202,12 @@ A profundidad 1 no puede haber poda: solo se evalúan los hijos de la raíz, y l
 
 Para cada una de las **4 520 posiciones alcanzables no terminales** se compara la jugada que elige alfa-beta a profundidad *d* con el desenlace óptimo (búsqueda completa) para quien mueve:
 
-| Profundidad | Jugadas subóptimas | Ganada → empate | Ganada → perdida | Empatada → perdida |
-|---|---|---|---|---|
-| 1 | 277 (6,1 %) | 32 | 44 | 201 |
-| 2 | 155 (3,4 %) | 143 | 4 | 8 |
-| 3 | 59 (1,3 %) | 4 | 4 | 51 |
-| Completa | 0 | 0 | 0 | 0 |
+| Profundidad | Jugadas subóptimas | Ganada → empate | Ganada → perdida | Empatada → perdida | Derrotas forzadas |
+|---|---|---|---|---|---|
+| 1 | 277 (6,1 %) | 32 | 44 | 201 | 245 |
+| 2 | 155 (3,4 %) | 143 | 4 | 8 | 12 |
+| 3 | 59 (1,3 %) | 4 | 4 | 51 | 55 |
+| Completa | 0 | 0 | 0 | 0 | 0 |
 
 - **¿Evita una derrota forzada?** La búsqueda completa, siempre. Las limitadas no: a profundidad 1 cae en una derrota forzada en 245 posiciones (44 + 201), a profundidad 2 en 12 y a profundidad 3 en 55. Ejemplo: en `.X.O.X...` con turno de O, a profundidad 2 juega 0 y queda perdido.
 - Profundidad 3 comete menos errores en total que 2, pero cae en más derrotas forzadas (55 frente a 12). Explicación probable: con profundidad impar el último ply es del propio agente, y la heurística valora sus amenazas sin ver la respuesta del rival.
@@ -181,7 +229,7 @@ Ningún agente de búsqueda pierde. Que la búsqueda completa gane menos que la 
 
 ### Búsqueda no adversaria: BFS / DFS / DLS (profundidad 2, posición inicial)
 
-| Algoritmo | Nodos por nivel | Total | Profundidad máx. |
+| Algoritmo | Nodos por nivel | Total | Profundidad máxima |
 |---|---|---|---|
 | BFS | 1, 9, 72 | 82 | 2 |
 | DFS | 1, 9, 72 | 82 | 2 |
@@ -225,10 +273,9 @@ js/game.js          Motor: S0, PLAYER, ACTIONS, RESULT, TERMINAL-TEST
 js/evaluation.js    Heurística + valores terminales
 js/agents.js        Aleatorio, Minimax, alfa-beta, createAgent, playGame, moveValues
 js/search.js        BFS / DFS / DLS / tamaño del árbol de juego
-js/experiments.js   Casos, comparación, torneo, limitada vs completa, CSV
+js/experiments.js   Casos (TEST_CASES), comparación, torneo, limitada vs completa, CSV
 js/ui.js            Render y paneles
 scripts/run_experiments.mjs   Experimentos headless -> results/*.csv
-data/test_positions.json      Posiciones de prueba
 results/            CSV del informe (ver Resultados experimentales)
 ```
 
