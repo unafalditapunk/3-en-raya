@@ -5,9 +5,10 @@
 (function () {
   'use strict';
   const TTT = (globalThis.TTT = globalThis.TTT || {});
-  const { X, O, result, legalMoves, applyMove, initialState, terminalValue, chooseMove, playGame, mulberry32, bfs, dfs, dls, gameTreeNodes } = TTT;
+  const { X, O, result, getLegalMoves, applyMove, initialState, utility, chooseMove, playGame, bfs, dfs, dls, gameTreeNodes } = TTT;
 
-  // Casos de prueba canónicos (espejo de data/test_positions.json).
+  // Casos de prueba canónicos. Esta es la única fuente de verdad; la interfaz
+  // los consume con getTestCases().
   const TEST_CASES = [
     {
       id: 'inicial',
@@ -65,7 +66,7 @@
   function runCase(c, agent = 'alphabeta', depth = 'full') {
     const state = stateFromCase(c);
     const terminal = result(state.board);
-    const dec = chooseMove(state, agent, { depth, rng: mulberry32(12345) });
+    const dec = decideMedian3(state, agent, depth);
     return {
       id: c.id,
       description: c.description,
@@ -79,6 +80,9 @@
       nodes: dec.nodes,
       prunes: dec.prunes,
       time_ms: dec.time_ms,
+      time_ms_median3: dec.time_ms_median3,
+      branching_factor: getLegalMoves(state).length,
+      max_depth: depth === 'full' ? 9 : depth,
       expect: c.expect,
     };
   }
@@ -122,7 +126,7 @@
   function decideMedian3(state, agent, depth) {
     const runs = [0, 1, 2].map(() => chooseMove(state, agent, { depth }));
     const times = runs.map((r) => r.time_ms).sort((x, y) => x - y);
-    return { ...runs[0], time_ms: times[1] };
+    return { ...runs[0], time_ms: runs[0].time_ms, time_ms_median3: times[1] };
   }
 
   // Comparación Minimax vs alfa-beta sobre una posición, mismas condiciones.
@@ -134,6 +138,8 @@
       board: state.board.join(''),
       turn: state.turn,
       depth,
+      branching_factor: getLegalMoves(state).length,
+      max_depth: depth === 'full' ? 9 : depth,
       minimax: mm,
       alphabeta: ab,
       reduction_pct: reduction,
@@ -167,6 +173,8 @@
         depth,
         side: asX ? 'X' : 'O',
         seed,
+        seed_x: seed,
+        seed_o: seed + 1,
         result: g.winner,
         outcome: draw ? 'draw' : searchWon ? 'win' : 'loss',
         plies: g.plies.length,
@@ -205,7 +213,7 @@
     const memo = new Map();
     const fullValue = (s) => {
       const key = s.board.join('') + s.turn;
-      if (!memo.has(key)) memo.set(key, terminalValue(s.board, 0) ?? chooseMove(s, 'alphabeta', { depth: 'full' }).value);
+      if (!memo.has(key)) memo.set(key, utility(s, 0) ?? chooseMove(s, 'alphabeta', { depth: 'full' }).value);
       return memo.get(key);
     };
     const positions = [];
@@ -215,12 +223,22 @@
       if (seen.has(key) || result(s.board) !== null) return;
       seen.add(key);
       positions.push(s);
-      for (const mv of legalMoves(s.board)) visit(applyMove(s, mv));
+      for (const mv of getLegalMoves(s)) visit(applyMove(s, mv));
     })(initialState());
 
-    return depths.map((depth) => {
+    return [].concat(depths).map((depth) => {
       // Categorías disjuntas: ganada->empate, ganada->perdida, empatada->perdida.
-      const row = { depth, positions: positions.length, suboptimal: 0, win_to_draw: 0, win_to_loss: 0, draw_to_loss: 0, example: '' };
+      const row = {
+        depth,
+        positions: positions.length,
+        suboptimal: 0,
+        suboptimal_pct: 0,
+        win_to_draw: 0,
+        win_to_loss: 0,
+        draw_to_loss: 0,
+        forced_losses: 0,
+        example: '',
+      };
       for (const s of positions) {
         const sign = s.turn === X ? 1 : -1; // valores desde quien mueve
         const best = Math.sign(sign * fullValue(s));
@@ -233,6 +251,8 @@
         else row.draw_to_loss++;
         if (got < 0 && !row.example) row.example = `${s.board.join('')} turno ${s.turn}: juega ${mv} y queda perdido`;
       }
+      row.forced_losses = row.win_to_loss + row.draw_to_loss;
+      row.suboptimal_pct = positions.length > 0 ? +(100 * row.suboptimal / positions.length).toFixed(1) : 0;
       return row;
     });
   }
@@ -260,17 +280,20 @@
             board: cmp.board, turn: cmp.turn, depth, agent,
             move: r.move, value: r.value, nodes: r.nodes, prunes: r.prunes,
             reduction_pct: agent === 'alphabeta' ? cmp.reduction_pct.toFixed(1) : '',
-            time_ms_median3: r.time_ms.toFixed(3),
+            branching_factor: cmp.branching_factor,
+            max_depth: cmp.max_depth,
+            time_ms: r.time_ms.toFixed(3),
+            time_ms_median3: r.time_ms_median3.toFixed(3),
           });
         }
       }
     }
-    return toCSV(rows, ['board', 'turn', 'depth', 'agent', 'move', 'value', 'nodes', 'prunes', 'reduction_pct', 'time_ms_median3']);
+    return toCSV(rows, ['board', 'turn', 'depth', 'agent', 'move', 'value', 'nodes', 'prunes', 'reduction_pct', 'branching_factor', 'max_depth', 'time_ms', 'time_ms_median3']);
   }
 
   function gamesCSV(agent = 'alphabeta', depth = 'full', games = 10, seedBase = 1000) {
     const { rows, summary } = runTournament(agent, depth, games, seedBase);
-    const csv = toCSV(rows, ['agent', 'depth', 'side', 'seed', 'result', 'outcome', 'plies', 'nodes_total', 'time_total_ms']);
+    const csv = toCSV(rows, ['agent', 'depth', 'side', 'seed', 'seed_x', 'seed_o', 'result', 'outcome', 'plies', 'nodes_total', 'time_total_ms']);
     return { csv, summary, rows };
   }
 
@@ -279,12 +302,23 @@
       const get = (name, key) => (r.checks.find((c) => c.name === name) || {})[key] ?? '';
       return {
         id: r.id, board: r.board, turn: r.turn, agent, depth,
+        branching_factor: r.branching_factor,
+        max_depth: r.max_depth,
         expected_move: get('jugada', 'expected'), observed_move: r.move ?? '',
+        value: r.value ?? '',
+        nodes: r.nodes,
+        prunes: r.prunes,
+        time_ms: r.time_ms.toFixed(3),
+        time_ms_median3: r.time_ms_median3.toFixed(3),
         expected_result: get('resultado', 'expected'), observed_result: get('resultado', 'observed'),
         pass: r.pass,
       };
     });
-    return toCSV(rows, ['id', 'board', 'turn', 'agent', 'depth', 'expected_move', 'observed_move', 'expected_result', 'observed_result', 'pass']);
+    return toCSV(rows, [
+      'id', 'board', 'turn', 'agent', 'depth', 'branching_factor', 'max_depth',
+      'expected_move', 'observed_move', 'value', 'nodes', 'prunes',
+      'time_ms', 'time_ms_median3', 'expected_result', 'observed_result', 'pass',
+    ]);
   }
 
   function downloadCSV(filename, content) {
@@ -301,7 +335,7 @@
 
   Object.assign(TTT, {
     TEST_CASES, getTestCases, runCase, checkCase, runAllCases, limitedVsFull, testsCSV,
-    compareAgents, compareAllCases, runTournament, runSearchComparison, toCSV,
+    decideMedian3, compareAgents, compareAllCases, runTournament, runSearchComparison, toCSV,
     positionsCSV, gamesCSV, downloadCSV,
   });
 })();
