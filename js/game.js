@@ -3,11 +3,11 @@
 //
 // Definición formal del juego y dónde está cada función:
 //   S0  (estado inicial)  -> initialState()
-//   PLAYER(s)             -> player(state)
-//   ACTIONS(s)            -> legalMoves(board)
+//   PLAYER(s)             -> getCurrentPlayer(state)
+//   ACTIONS(s)            -> getLegalMoves(state)
 //   RESULT(s, a)          -> applyMove(state, a)   (devuelve un estado nuevo)
-//   TERMINAL-TEST(s)      -> isTerminal(board)
-//   UTILITY(s)            -> terminalValue(board, ply) en evaluation.js
+//   TERMINAL-TEST(s)      -> isTerminal(state)
+//   UTILITY(s)            -> utility(state, ply) en evaluation.js
 // Ojo: result(board) NO es RESULT(s, a); devuelve el desenlace ('X' | 'O' | 'draw' | null).
 //
 // Script clásico (sin import/export) para que index.html funcione abriéndolo
@@ -33,8 +33,9 @@
     return { board: Array(9).fill(EMPTY), turn: X };
   }
 
+  // Antes era player(state). Nombre explícito pedido por la profesora.
   // PLAYER(s): a quién le toca mover.
-  function player(state) {
+  function getCurrentPlayer(state) {
     return state.turn;
   }
 
@@ -58,13 +59,16 @@
     return null;
   }
 
-  function isTerminal(board) {
-    return result(board) !== null;
+  // Antes era isTerminal(board). Ahora recibe el estado completo.
+  function isTerminal(state) {
+    return result(state.board) !== null;
   }
 
-  function legalMoves(board) {
+  // Antes era legalMoves(board). Ahora recibe el estado completo, como
+  // getLegalMoves(state) en la lista de funciones fundamentales.
+  function getLegalMoves(state) {
     const moves = [];
-    for (let i = 0; i < 9; i++) if (board[i] === EMPTY) moves.push(i);
+    for (let i = 0; i < 9; i++) if (state.board[i] === EMPTY) moves.push(i);
     return moves;
   }
 
@@ -93,7 +97,7 @@
 
   Object.assign(TTT, {
     EMPTY, X, O, WIN_LINES,
-    initialState, player, other, winner, result, isTerminal,
-    legalMoves, applyMove, boardFromString, parseState,
+    initialState, getCurrentPlayer, other, winner, result, isTerminal,
+    getLegalMoves, applyMove, boardFromString, parseState,
   });
 })();

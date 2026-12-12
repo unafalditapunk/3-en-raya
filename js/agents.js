@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const TTT = (globalThis.TTT = globalThis.TTT || {});
-  const { X, O, result, player, initialState, legalMoves, applyMove, isTerminal, terminalValue, evaluate } = TTT;
+  const { X, O, result, getCurrentPlayer, initialState, getLegalMoves, applyMove, isTerminal, utility, evaluate } = TTT;
 
   // PRNG determinista (mulberry32) para partidas reproducibles.
   function mulberry32(seed) {
@@ -31,14 +31,14 @@
     m.nodes++;
 
     // Terminal ANTES del corte por profundidad
-    const tv = terminalValue(board, ply);
+    const tv = utility({ board, turn }, ply);
     if (tv !== null) return tv;
-    if (depth <= 0) return evaluate(board);
+    if (depth <= 0) return evaluate({ board, turn });
 
     const maximizing = turn === X;
     let best = maximizing ? -Infinity : Infinity;
 
-    for (const mv of legalMoves(board)) {
+    for (const mv of getLegalMoves({ board, turn })) {
       const child = applyMove({ board, turn }, mv);
       const val = minimax(child.board, child.turn, depth - 1, ply + 1, alpha, beta, m, prune);
       if (maximizing) {
@@ -60,11 +60,11 @@
     const t0 = now();
     const m = { nodes: 0, prunes: 0 };
 
-    if (isTerminal(state.board)) {
-      return { move: null, value: terminalValue(state.board, 0), nodes: 0, prunes: 0, time_ms: now() - t0 };
+    if (isTerminal(state)) {
+      return { move: null, value: utility(state, 0), nodes: 0, prunes: 0, time_ms: now() - t0 };
     }
 
-    const moves = legalMoves(state.board);
+    const moves = getLegalMoves(state);
 
     if (agent === 'random') {
       const mv = moves[Math.floor(rng() * moves.length) % moves.length];
@@ -73,7 +73,7 @@
 
     const d = depth === 'full' ? Infinity : depth;
     const prune = agent === 'alphabeta';
-    const maximizing = player(state) === X;
+    const maximizing = getCurrentPlayer(state) === X;
 
     // La raíz es una llamada más: cuenta 1 nodo, igual que en el árbol de BFS.
     m.nodes++;
@@ -109,7 +109,7 @@
   function moveValues(state, depth = 'full') {
     const d = depth === 'full' ? Infinity : depth;
     const m = { nodes: 0, prunes: 0 };
-    return legalMoves(state.board).map((mv) => {
+    return getLegalMoves(state).map((mv) => {
       const c = applyMove(state, mv);
       return { move: mv, value: minimax(c.board, c.turn, d - 1, 1, -Infinity, Infinity, m, false) };
     });
@@ -129,8 +129,8 @@
     const agents = { [X]: createAgent(specX, seed), [O]: createAgent(specO, seed + 1) };
     let state = { board: start.board.slice(), turn: start.turn };
     const plies = [];
-    while (!isTerminal(state.board)) {
-      const mover = player(state);             // percibir
+    while (!isTerminal(state)) {
+      const mover = getCurrentPlayer(state);   // percibir
       const dec = agents[mover].act(state);    // decidir
       plies.push({ player: mover, ...dec });
       state = applyMove(state, dec.move);      // actuar

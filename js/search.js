@@ -5,12 +5,12 @@
 (function () {
   'use strict';
   const TTT = (globalThis.TTT = globalThis.TTT || {});
-  const { legalMoves, applyMove, isTerminal } = TTT;
+  const { getLegalMoves, applyMove, isTerminal } = TTT;
 
   // Genera los estados hijos de un estado (sin mutar el padre).
   function successors(state) {
-    if (isTerminal(state.board)) return [];
-    return legalMoves(state.board).map((mv) => applyMove(state, mv));
+    if (isTerminal(state)) return [];
+    return getLegalMoves(state).map((mv) => applyMove(state, mv));
   }
 
   // Devuelve { nodesPerLevel: [n0, n1, ...], totalNodes, maxDepth }.
@@ -42,7 +42,7 @@
       nodesPerLevel[depth] = (nodesPerLevel[depth] || 0) + 1;
       total++;
       if (depth > maxDepthSeen) maxDepthSeen = depth;
-      if (depth >= maxDepth || isTerminal(state.board)) return;
+      if (depth >= maxDepth || isTerminal(state)) return;
       for (const child of successors(state)) visit(child, depth + 1);
     }
 
@@ -59,14 +59,13 @@
   // el total de llamadas recursivas, para comparar con Minimax.
   function gameTreeNodes(root) {
     const m = { nodes: 0 };
-    (function rec(board, turn) {
+    (function rec(state) {
       m.nodes++;
-      if (isTerminal(board)) return;
-      for (const mv of legalMoves(board)) {
-        const child = applyMove({ board, turn }, mv);
-        rec(child.board, child.turn);
+      if (isTerminal(state)) return;
+      for (const mv of getLegalMoves(state)) {
+        rec(applyMove(state, mv));
       }
-    })(root.board, root.turn);
+    })(root);
     return m.nodes;
   }
 

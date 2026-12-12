@@ -14,9 +14,12 @@
 
   const TERMINAL_VALUE = 100;
 
+  // Antes era terminalValue(board, ply). Ahora utility(state, ply) recibe el
+  // estado completo, como en la lista de funciones fundamentales.
   // Valor de una posición terminal vista `ply` jugadas después de la raíz.
   // Devuelve null si la posición no es terminal.
-  function terminalValue(board, ply = 0) {
+  function utility(state, ply = 0) {
+    const board = state.board;
     const w = winner(board);
     if (w === X) return TERMINAL_VALUE - ply;
     if (w === O) return -(TERMINAL_VALUE - ply);
@@ -24,9 +27,11 @@
     return null; // no terminal
   }
 
+  // Antes era evaluate(board). Ahora evaluate(state) recibe el estado completo.
   // Puntuación heurística de una posición NO terminal, perspectiva de X.
-  function evaluate(board) {
-    const tv = terminalValue(board);
+  function evaluate(state) {
+    const board = state.board;
+    const tv = utility(state);
     if (tv !== null) return tv;
 
     let score = 0;
@@ -59,5 +64,5 @@
     return Math.max(-9, Math.min(9, score));
   }
 
-  Object.assign(TTT, { TERMINAL_VALUE, terminalValue, evaluate });
+  Object.assign(TTT, { TERMINAL_VALUE, utility, evaluate });
 })();
