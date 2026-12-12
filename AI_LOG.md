@@ -28,6 +28,24 @@ Herramienta utilizada: **Claude Code** (Anthropic, modelo Claude Opus 5.5).
 | 10 | Abrir `index.html` con doble clic | Pasar de módulos ES a scripts clásicos con un objeto global `TTT` | **Notamos que** con `type="module"` el navegador bloquea los scripts al abrir el archivo local, y el README decía lo contrario. **Decidimos** usar scripts clásicos (sin paso de build) para poder presentar sin servidor ni internet; Node sigue cargando los mismos archivos para los experimentos. Verificado con Chrome headless sobre `file://`: antes 0 casillas dibujadas, ahora 9. |
 | 11 | Detalles de interfaz | Separar los botones de comparación y corregir pequeños fallos | Botones en un contenedor flex con `gap` (antes quedaban pegados al apilarse). Además: humano contra IA por defecto, la IA mueve al cargar una posición o cambiar de agente, se descartan jugadas pendientes de una partida anterior y se reinicia el color del resultado. Verificado en navegador. |
 
+## Sesión 3 — Requisitos indicados por la profesora
+
+Herramienta utilizada: **Claude Code** (Anthropic, modelo Claude Opus 5.5).
+
+**Prompts:**
+
+1. *"La profesora pidió tres cosas: que estén las funciones fundamentales del motor del juego, las métricas para el informe y demostrar que un algoritmo de búsqueda se comporta como un agente. Revisa si el proyecto las cubre y qué falta."*
+2. *"Agrégalo al mismo PR, que aún no se ha revisado, con el menor código posible. (1) Motor: expón PLAYER(s) y documenta dónde está cada elemento de la definición formal, aclarando que `result()` no es RESULT(s, a). (2) Métricas: que `npm run experiments` genere todo lo del informe: profundidades 1, 2 y completa, tiempo como mediana de 3 ejecuciones, porcentajes de victorias/empates/derrotas, CSV de casos y la comparación limitada vs completa. (3) Agente: una interfaz común `act(estado)` para todos los agentes, el ciclo percibir-decidir-actuar explícito en `playGame` y que la interfaz muestre el valor de cada jugada para que se vea por qué decide. (4) Retira los restos de Godot sin romper nada."*
+
+| # | Tarea | Propuesta de la IA | Decisión propia / verificación |
+|---|---|---|---|
+| 12 | Revisión de los tres puntos | Tabla de lo que había, lo parcial y lo que faltaba en cada punto | **Decidimos** añadirlo al PR abierto (aún sin revisar) en lugar de abrir otro, porque las métricas nuevas dependen de las correcciones de la sesión 2, y **pedimos el mínimo código posible**. |
+| 13 | Motor del juego | Bloque que relaciona la definición formal con las funciones y nueva función `player(state)` | **Decidimos no renombrar** `result()` (tocaría casi todos los archivos) y dejar documentada la diferencia con RESULT(s, a). Se eliminaron `cloneState` y `boardToString`, que no se usaban. Verificado: los 6 casos pasan. |
+| 14 | Métricas del informe | Profundidad 1, mediana de 3 tiempos, porcentajes, `tests.csv`, `search.csv` y `limited_vs_full.csv` | **Decidimos** medir limitada vs completa sobre **las 4 520 posiciones alcanzables** y no sobre unas pocas elegidas a mano, con categorías que no se solapen (ganada→empate, ganada→perdida, empatada→perdida). La memoria de valores de ese experimento no la usan los agentes, para respetar "sin caché compartida" en la comparación Minimax vs alfa-beta. Verificado: profundidad 2 cae en 12 derrotas forzadas, la completa en ninguna. |
+| 15 | Demostrar el agente | `createAgent` con `act(estado)`, `playGame` como ciclo percibir-decidir-actuar y panel de valores por jugada | **Decidimos** calcular los valores por jugada **sin poda**, porque con alfa-beta los valores de las jugadas no elegidas son cotas y no valores reales. Al unificar el ciclo se eliminó `simulateFrom`, que repetía `playGame` con otra fórmula de semilla; por eso cambian las partidas del torneo (las semillas siguen registradas). Verificado en el navegador: en `X.O.X.O..` muestra 97 en 1, 3, 5 y 7 y 99 en 8, y juega 8. |
+| 16 | Resultado inesperado del torneo | Explicar por qué la búsqueda completa gana 8/10 y la limitada 10/10 contra el aleatorio | **Decidimos no cambiar** el desempate por menor índice, porque el enunciado pide desempate determinista y el comportamiento es correcto: Minimax supone un rival óptimo. Se documentó como limitación, con una mejora propuesta. |
+| 17 | Restos de Godot | Borrar `project.godot`, `icon.svg` e `icon.svg.import` y limpiar `.gitignore` | Se comprobó que ningún archivo de la web los usaba. Se mantuvieron `.editorconfig` y `.gitattributes`, porque también aplican al proyecto web (UTF-8 y fin de línea LF). Verificado: la web carga sin errores. |
+
 ## Decisiones técnicas propias (mínimo dos, según enunciado)
 
 1. **Acotación explícita de la heurística a [−9, 9]** con terminales ±10, en lugar de confiar en que la fórmula nunca supere el umbral.
@@ -36,3 +54,6 @@ Herramienta utilizada: **Claude Code** (Anthropic, modelo Claude Opus 5.5).
 4. **Valores terminales ajustados por ply** (`±(100 − ply)`) para que el agente gane en cuanto puede, manteniendo que todo terminal domine a la heurística.
 5. **Propagar alfa/beta en la raíz y contar la raíz como un nodo**, tras detectar que el 0 % de poda a profundidad 2 y los 90 nodos frente a 82 de BFS eran errores y no propiedades del árbol.
 6. **Scripts clásicos en lugar de módulos ES** para que la web funcione abriendo `index.html` sin servidor ni internet durante la defensa.
+7. **Comparar búsqueda limitada y completa en todas las posiciones alcanzables**, no en ejemplos elegidos a mano, para que la cifra de derrotas forzadas sea representativa.
+8. **Valores por jugada calculados sin poda**, porque los de alfa-beta para jugadas no elegidas son cotas y no se podrían mostrar como el razonamiento del agente.
+9. **Mantener el desempate por menor índice** aunque la búsqueda completa gane menos contra el aleatorio, porque lo exige el enunciado; se documenta como limitación.
