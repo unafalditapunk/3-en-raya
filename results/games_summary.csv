@@ -1,0 +1,7 @@
+agent,depth,games,wins,draws,losses,win_pct,draw_pct,loss_pct
+minimax,1,10,10,0,0,100,0,0
+minimax,2,10,10,0,0,100,0,0
+minimax,full,10,8,2,0,80,20,0
+alphabeta,1,10,10,0,0,100,0,0
+alphabeta,2,10,10,0,0,100,0,0
+alphabeta,full,10,8,2,0,80,20,0

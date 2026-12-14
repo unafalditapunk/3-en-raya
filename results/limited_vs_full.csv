@@ -1,0 +1,5 @@
+depth,positions,suboptimal,suboptimal_pct,win_to_draw,win_to_loss,draw_to_loss,forced_losses,example
+1,4520,277,6.1,32,44,201,245,XOXO.X... turno O: juega 4 y queda perdido
+2,4520,155,3.4,143,4,8,12,.X.O.X... turno O: juega 0 y queda perdido
+3,4520,59,1.3,4,4,51,55,XO.O.X.X. turno O: juega 4 y queda perdido
+full,4520,0,0,0,0,0,0,

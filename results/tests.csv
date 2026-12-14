@@ -1,0 +1,7 @@
+id,board,turn,agent,depth,branching_factor,max_depth,expected_move,observed_move,value,nodes,prunes,time_ms,time_ms_median3,expected_result,observed_result,pass
+inicial,.........,X,alphabeta,full,9,9,,0,0,20866,7692,3.146,2.993,draw,draw,true
+victoria_inmediata,XX.OX.OO.,X,alphabeta,full,3,9,2,2,99,6,1,0.005,0.004,X,X,true
+bloqueo_amenaza,O.X.O.X..,X,alphabeta,full,5,9,8,8,97,139,31,0.029,0.016,X,X,true
+doble_amenaza,XOXOXO...,X,alphabeta,full,3,9,6|8,6,99,6,1,0.003,0.002,X,X,true
+empate_tablero_lleno,XOXOOXXXO,O,alphabeta,full,0,9,,,0,0,0,0.001,0.001,draw,draw,true
+terminal_con_libres,XXX.O....,O,alphabeta,full,5,9,,,100,0,0,0.001,0.000,X,X,true
