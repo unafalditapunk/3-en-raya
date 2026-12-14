@@ -66,14 +66,20 @@
 
   // Antes era legalMoves(board). Ahora recibe el estado completo, como
   // getLegalMoves(state) en la lista de funciones fundamentales.
+  // Una posición terminal no tiene acciones legales (la partida ya terminó),
+  // aunque queden casillas libres: así el factor de ramificación es 0 ahí.
   function getLegalMoves(state) {
     const moves = [];
+    if (result(state.board) !== null) return moves;
     for (let i = 0; i < 9; i++) if (state.board[i] === EMPTY) moves.push(i);
     return moves;
   }
 
   // Aplica una jugada y cambia el turno. No muta el estado original.
   function applyMove(state, move) {
+    if (!Number.isInteger(move) || move < 0 || move > 8 || state.board[move] !== EMPTY) {
+      throw new Error(`Jugada ilegal: la casilla ${move} no está libre`);
+    }
     const board = state.board.slice();
     board[move] = state.turn;
     return { board, turn: other(state.turn) };
@@ -84,20 +90,47 @@
   function boardFromString(str) {
     const clean = str.toUpperCase().replace(/[\s_]/g, '');
     if (clean.length !== 9) throw new Error(`Tablero inválido: se esperaban 9 casillas, llegaron ${clean.length}`);
-    return clean.split('').map((c) => (c === '.' || c === '-' || c === '0' || c === '_' ? EMPTY : c));
+    const board = clean.split('').map((c) => (c === '.' || c === '-' || c === '0' || c === '_' ? EMPTY : c));
+    const bad = board.find((c) => c !== X && c !== O && c !== EMPTY);
+    if (bad !== undefined) throw new Error(`Tablero inválido: carácter no permitido "${bad}" (use X, O o .)`);
+    return board;
   }
 
   function parseState(input) {
     // Acepta {board: 'XOX...', turn: 'X'} o {board: [...], turn: 'X'}
     const board = Array.isArray(input.board) ? input.board.slice() : boardFromString(input.board);
+    if (board.length !== 9 || board.some((c) => c !== X && c !== O && c !== EMPTY)) {
+      throw new Error('Tablero inválido: se esperaban 9 casillas con X, O o .');
+    }
     const turn = (input.turn || X).toUpperCase();
     if (turn !== X && turn !== O) throw new Error(`Turno inválido: ${input.turn}`);
     return { board, turn };
   }
 
+  // ¿Se puede llegar a este estado jugando desde la posición inicial con las
+  // reglas del juego? Se calcula de forma exacta enumerando una sola vez los
+  // 5.478 estados alcanzables (los terminales no se expanden). Sirve para
+  // advertir al cargar posiciones imposibles como 'XXX.O....' (3 X y 1 O).
+  let reachableSet = null;
+  function buildReachable() {
+    const set = new Set();
+    (function visit(state) {
+      const key = state.board.join('') + state.turn;
+      if (set.has(key)) return;
+      set.add(key);
+      for (const mv of getLegalMoves(state)) visit(applyMove(state, mv));
+    })(initialState());
+    return set;
+  }
+
+  function isReachable(state) {
+    if (!reachableSet) reachableSet = buildReachable();
+    return reachableSet.has(state.board.join('') + state.turn);
+  }
+
   Object.assign(TTT, {
     EMPTY, X, O, WIN_LINES,
     initialState, getCurrentPlayer, other, winner, result, isTerminal,
-    getLegalMoves, applyMove, boardFromString, parseState,
+    getLegalMoves, applyMove, boardFromString, parseState, isReachable,
   });
 })();

@@ -5,9 +5,9 @@ Herramienta utilizada: **Devin** (agente de Cognition, modelo SWE-2 Flash) para 
 | # | Tarea | Propuesta de la IA | Modificación propia / verificación |
 |---|---|---|---|
 | 1 | Arquitectura de módulos | Separar reglas (`game.js`), evaluación (`evaluation.js`), agentes (`agents.js`), búsqueda no adversaria (`search.js`) y experimentos (`experiments.js`) sin dependencias del DOM | Se decidió mantener los módulos agnósticos del DOM para poder correr los experimentos headless con Node (`scripts/run_experiments.mjs`) y en el navegador con el mismo código. Verificado ejecutando `node scripts/run_experiments.mjs`. |
-| 2 | Valores terminales y heurística | Terminales ±10, heurística acotada a ±9 para que el terminal siempre domine | Se revisó manualmente que la suma máxima de la heurística (líneas + centro + doble amenaza) podía superar 9; se añadió `Math.max(-9, Math.min(9, score))` como garantía. Verificado en los casos `victoria_inmediata` y `doble_amenaza` (valor 10). |
-| 3 | PRNG con semilla | `mulberry32` para que las partidas del torneo sean reproducibles | Decisión propia del equipo: las semillas (1000–1009) quedan registradas en `results/games_*.csv`; se verificó que dos ejecuciones producen los mismos resultados. |
-| 4 | Conteo de nodos | Contar cada llamada recursiva = 1, incluidos terminales y cortes; la expansión raíz cuenta un nodo por jugada candidata | Se verificó que Minimax y alfa-beta usan exactamente la misma función de conteo, por lo que la reducción de nodos es comparable. Documentado en README. |
+| 2 | Valores terminales y heurística | Terminales ±10, heurística acotada a ±9 para que el terminal siempre domine *(actualizado en la sesión 2: ahora ±(100 − ply), ver fila 7)* | Se revisó manualmente que la suma máxima de la heurística (líneas + centro + doble amenaza) podía superar 9; se añadió `Math.max(-9, Math.min(9, score))` como garantía. Verificado en los casos `victoria_inmediata` y `doble_amenaza` (valor 10 con la regla original; hoy 99). |
+| 3 | PRNG con semilla | `mulberry32` para que las partidas del torneo sean reproducibles | Decisión propia del equipo: las semillas (1000–1009) quedan registradas en `results/games.csv`; se verificó que dos ejecuciones producen los mismos resultados. |
+| 4 | Conteo de nodos | Contar cada llamada recursiva = 1, incluidos terminales y cortes; la expansión raíz cuenta un nodo por jugada candidata *(corregido en la sesión 2: la raíz cuenta 1 y sus hijos no se cuentan dos veces, ver fila 9)* | Se verificó que Minimax y alfa-beta usan exactamente la misma función de conteo, por lo que la reducción de nodos es comparable. Documentado en README. |
 | 5 | Diseño de casos de prueba | 6 casos: inicial, victoria inmediata, bloqueo, doble amenaza, empate lleno, terminal con libres | **Decisión técnica propia (corrección durante verificación):** los dos primeros borradores de `bloqueo_amenaza` y `doble_amenaza` resultaron inválidos (uno ya tenía doble amenaza de O, el otro ya era terminal para X). Se rediseñaron las posiciones verificando a mano pares de marcas, paridad de turnos y amenazas, y se confirmó con el runner que los 6 casos pasan. |
 
 ## Sesión 2 — Revisión y correcciones
@@ -66,9 +66,37 @@ Herramienta utilizada: **OpenCode** (modelo DeepSeek V4.1 Flash Free).
 | 24 | Formato del tablero en las tablas | Mostrar la matriz en la UI como `XXX_XXX_XXX` | **Decisión propia:** formatear la lectura con guiones bajos para filas en las tablas y selectores visuales (`..._..._...`), conservando la cadena plana de 9 caracteres en el motor e intercambio JSON/CSV. |
 | 25 | Historial y notación de jugadas | Mejorar la visibilidad de los movimientos anteriores y de los casos de prueba | **Decisión propia:** construir un historial en tabla de 2 columnas (X / O) con la última jugada destacada, y mostrar coordenadas de casilla `índice (fila, col)` en la suite de pruebas. |
 
+## Sesión 5 — Plan de acción completo (prioridades alta, media y baja)
+
+Herramienta utilizada: **Claude** (Anthropic, Claude Sonnet 5.5) en claude.ai.
+
+**Prompts:**
+
+1. *"Revisa el proyecto contra el PDF y los comentarios de los compañeros y dime qué falta."*
+2. *"Elabora un plan de acción con los cambios que faltan, por prioridad, y una documentación breve del proyecto."*
+3. *"Tienes que leer el README, el AI_LOG y el `ui.js` y tomar en cuenta los comentarios de los compañeros para no repetir cambios que ya fueron aplicados."*
+4. *"Aplica el plan de acción y entrega los archivos con los cambios (todas las prioridades)."*
+
+| # | Tarea | Propuesta de la IA | Decisión propia / verificación |
+|---|---|---|---|
+| 26 | Revisión previa al cambio | Leer README, AI_LOG, `ui.js` y los CSV antes de proponer, y separar lo ya hecho de lo pendiente | El plan inicial de la IA repetía cosas ya hechas (factor de ramificación y profundidad en la UI, torneo, análisis de limitación). **Se corrigió el plan** antes de aplicar nada y se retiraron esos puntos. |
+| 27 | Caso de prueba inalcanzable | Reemplazar `XXX.O....` (3 X y 1 O) por `XXXOO....` (X ganó en su 3.ª jugada, turno de O) | Era un pendiente que el equipo ya había anotado. Verificado: la nueva posición es terminal con 4 casillas libres y alcanzable. Se añadió una aserción en `run_experiments.mjs` que comprueba que **todos** los casos son alcanzables. |
+| 28 | Posiciones imposibles | `isReachable` exacta: enumerar una vez los 5 478 estados alcanzables, en lugar de una regla de conteo de fichas | **Decisión:** la enumeración exacta evita casos límite que una regla aproximada dejaría pasar. Verificado: 5 478 estados, `XXX.O....` rechazado, `XXXOO....` aceptado. La interfaz muestra un aviso; no bloquea la carga. |
+| 29 | Movimientos en estados terminales | `getLegalMoves` devuelve `[]` si la partida terminó | `tests.csv` mostraba factor de ramificación 5 en un caso terminal. Se comprobó que `minimax`, `chooseMove` y `successors` ya verificaban el terminal antes, así que no cambia ningún nodo: los CSV deterministas (nodos, podas, valores) son idénticos a los anteriores. |
+| 30 | Validación de entradas | Errores explícitos en `applyMove` (casilla ocupada), `boardFromString` (carácter inválido) y `parseState` | Los errores de carga se muestran en la página en vez de `alert()`. Verificado en el navegador simulado con `XZ.......`. |
+| 31 | Definición de poda | Conservar `prunes` (todos los cortes β ≤ α, como pide el enunciado) y añadir `prunes_effective` (cortes que dejan al menos un sucesor sin visitar, como definen las diapositivas) | **Decisión:** no cambiar la definición existente, para no invalidar las cifras ya documentadas, y cubrir ambas lecturas con dos columnas. Verificado: en `O.X.O.X..` a profundidad 2 hay 3 podas y 0 efectivas, coherente con el 0 % de reducción. |
+| 32 | Métrica particular: misma posición, varias profundidades | `compareDepths`, `depth_comparison.csv`, botón en la interfaz y el caso `horizonte_limitado` (`.X.O.X...`, turno O) | Se **buscó una posición donde la limitada falle**: las 4 posiciones originales no distinguían profundidades. Verificado con el código: profundidades 1, 2 y 3 pierden, la completa empata. Este resultado coincide con `limited_vs_full.csv`. |
+| 33 | Profundidad máxima | Mantener `max_depth` como el límite configurado y añadir `max_depth_reached` | **Decisión:** `max_depth` es defendible según la diapositiva ("que permite explorar"), así que no se cambió; la profundidad alcanzada se muestra aparte. |
+| 34 | Búsqueda no adversaria | Añadir Minimax/alfa-beta a profundidad 2 (82 y 42 nodos) a la tabla BFS/DFS/DLS, a `search.csv`, y la explicación de por qué BFS/UCS/Greedy/A* no modelan al adversario también en el panel | Verificado: 82 nodos en BFS, DFS, DLS y Minimax; 549 946 en el árbol completo. |
+| 35 | Tiempos y entorno | `results/entorno.txt` generado por el script; README explica que los tiempos dependen del equipo | **Decisión:** no añadir calentamiento aparte: la mediana de 3 ya descarta la ejecución en frío. **Pendiente del equipo:** volver a ejecutar `npm run experiments` en el equipo de la defensa. |
+| 36 | Interfaz y legibilidad | Letra mínima ~14 px, mejor contraste, foco visible, tooltips en encabezados, leyenda de colores, `aria-label` en casillas | Se conservó la paleta existente. Durante la prueba se detectó que **una jugada de IA pendiente se ejecutaba con el agente anterior** si se cambiaba el selector; se corrigió volviendo a decidir con el agente actual. Verificado con una prueba automática de la página (casillas, avisos, comparaciones, 7/7 pruebas en PASS, sin errores de consola). |
+| 37 | Texto fijo en la interfaz | Calcular desde los datos el texto "55 frente a 12" de *Búsqueda limitada vs completa* | Antes estaba escrito a mano y se desactualizaba si cambiaba el código. |
+
+**Verificación global:** `npm run experiments` termina sin errores; partidas, resumen del torneo y `limited_vs_full.csv` son idénticos a los anteriores (solo cambian los tiempos); `positions.csv` conserva las 24 filas anteriores con los mismos valores y añade 6 filas del caso nuevo.
+
 ## Decisiones técnicas propias (mínimo dos, según enunciado)
 
-1. **Acotación explícita de la heurística a [−9, 9]** con terminales ±10, en lugar de confiar en que la fórmula nunca supere el umbral.
+1. **Acotación explícita de la heurística a [−9, 9]** (con terminales ±10 al inicio, hoy ±(100 − ply)), en lugar de confiar en que la fórmula nunca supere el umbral.
 2. **PRNG determinista (mulberry32) con semillas registradas** para que el torneo de 10 partidas por agente sea reproducible y auditable.
 3. **Corrección de los casos de prueba** tras detectar que las posiciones iniciales propuestas no correspondían a los escenarios descritos (verificación manual + runner automático).
 4. **Valores terminales ajustados por ply** (`±(100 − ply)`) para que el agente gane en cuanto puede, manteniendo que todo terminal domine a la heurística.
@@ -81,3 +109,7 @@ Herramienta utilizada: **OpenCode** (modelo DeepSeek V4.1 Flash Free).
 11. **Eliminar `data/test_positions.json`** y dejar `TEST_CASES` como única fuente, porque un espejo que la UI no lee puede desincronizarse sin avisar.
 12. **Fijar la suite de pruebas en profundidad completa**, porque el empate de `inicial` solo es válido con juego perfecto; la profundidad limitada se estudia en Experimentos.
 13. **Mostrar una ejecución y la mediana de 3** en la UI, aunque la métrica oficial del enunciado sea la mediana, para que se vea la diferencia entre una decisión real y el protocolo de medición.
+14. **`isReachable` exacta por enumeración de los 5 478 estados** en vez de una regla aproximada, para advertir al cargar posiciones imposibles.
+15. **Conservar `prunes` y añadir `prunes_effective`**, para cumplir a la vez "contar cortes alfa-beta" (enunciado) y "cortes que omiten al menos un sucesor" (diapositivas) sin invalidar las cifras previas.
+16. **Añadir un caso donde la búsqueda limitada falla** (`horizonte_limitado`), porque las 4 posiciones iniciales no permitían distinguir las profundidades en una misma posición.
+17. **Mantener `max_depth` como límite configurado** y registrar aparte `max_depth_reached`.
