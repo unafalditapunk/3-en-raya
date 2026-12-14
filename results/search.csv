@@ -8,3 +8,6 @@ DFS,2,72,82,2
 DLS,0,1,82,2
 DLS,1,9,82,2
 DLS,2,72,82,2
+Minimax,total,82,82,2
+Alfa-beta,total,42,42,2
+Arbol_juego_completo,total,549946,549946,9

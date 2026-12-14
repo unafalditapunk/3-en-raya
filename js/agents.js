@@ -26,9 +26,13 @@
   // Búsqueda minimax recursiva. maximizing = (turn === 'X').
   // Cada llamada cuenta 1 nodo (incluye terminales y cortes).
   // ply = jugadas desde la raíz de la decisión (para preferir ganar antes).
-  // prune=true activa la poda alfa-beta y cuenta cada corte en m.prunes.
+  // prune=true activa la poda alfa-beta. m.prunes cuenta cada corte (beta <= alpha);
+  // m.prunesEffective cuenta solo los cortes que dejan al menos un hermano sin
+  // visitar (el corte en el último hijo no ahorra nada). m.maxPly registra la
+  // mayor profundidad realmente alcanzada.
   function minimax(board, turn, depth, ply, alpha, beta, m, prune) {
     m.nodes++;
+    if (ply > m.maxPly) m.maxPly = ply;
 
     // Terminal ANTES del corte por profundidad
     const tv = utility({ board, turn }, ply);
@@ -38,7 +42,9 @@
     const maximizing = turn === X;
     let best = maximizing ? -Infinity : Infinity;
 
-    for (const mv of getLegalMoves({ board, turn })) {
+    const moves = getLegalMoves({ board, turn });
+    for (let i = 0; i < moves.length; i++) {
+      const mv = moves[i];
       const child = applyMove({ board, turn }, mv);
       const val = minimax(child.board, child.turn, depth - 1, ply + 1, alpha, beta, m, prune);
       if (maximizing) {
@@ -48,27 +54,32 @@
         if (val < best) best = val;
         if (val < beta) beta = val;
       }
-      if (prune && beta <= alpha) { m.prunes++; break; }
+      if (prune && beta <= alpha) {
+        m.prunes++;
+        if (i < moves.length - 1) m.prunesEffective++;
+        break;
+      }
     }
     return best;
   }
 
-  // Decide una jugada. Devuelve {move, value, nodes, prunes, time_ms}.
+  // Decide una jugada. Devuelve {move, value, nodes, prunes, prunes_effective,
+  // max_depth_reached, time_ms}.
   // depth: entero >= 1 o 'full' (búsqueda completa, profundidad Infinity).
   // agent: 'random' | 'minimax' | 'alphabeta'
   function chooseMove(state, agent, { depth = 2, rng = Math.random } = {}) {
     const t0 = now();
-    const m = { nodes: 0, prunes: 0 };
+    const m = { nodes: 0, prunes: 0, prunesEffective: 0, maxPly: 0 };
 
     if (isTerminal(state)) {
-      return { move: null, value: utility(state, 0), nodes: 0, prunes: 0, time_ms: now() - t0 };
+      return { move: null, value: utility(state, 0), nodes: 0, prunes: 0, prunes_effective: 0, max_depth_reached: 0, time_ms: now() - t0 };
     }
 
     const moves = getLegalMoves(state);
 
     if (agent === 'random') {
       const mv = moves[Math.floor(rng() * moves.length) % moves.length];
-      return { move: mv, value: null, nodes: 0, prunes: 0, time_ms: now() - t0 };
+      return { move: mv, value: null, nodes: 0, prunes: 0, prunes_effective: 0, max_depth_reached: 0, time_ms: now() - t0 };
     }
 
     const d = depth === 'full' ? Infinity : depth;
@@ -100,7 +111,10 @@
       else beta = Math.min(beta, bestVal);
     }
 
-    return { move: bestMove, value: bestVal, nodes: m.nodes, prunes: m.prunes, time_ms: now() - t0 };
+    return {
+      move: bestMove, value: bestVal, nodes: m.nodes, prunes: m.prunes,
+      prunes_effective: m.prunesEffective, max_depth_reached: m.maxPly, time_ms: now() - t0,
+    };
   }
 
   // Valor minimax exacto de cada jugada legal (sin poda: con alfa-beta los
@@ -108,7 +122,7 @@
   // elige lo que elige y qué jugadas empatan.
   function moveValues(state, depth = 'full') {
     const d = depth === 'full' ? Infinity : depth;
-    const m = { nodes: 0, prunes: 0 };
+    const m = { nodes: 0, prunes: 0, prunesEffective: 0, maxPly: 0 };
     return getLegalMoves(state).map((mv) => {
       const c = applyMove(state, mv);
       return { move: mv, value: minimax(c.board, c.turn, d - 1, 1, -Infinity, Infinity, m, false) };

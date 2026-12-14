@@ -4,9 +4,9 @@
   'use strict';
   const {
     X, O, EMPTY, result, winner, WIN_LINES, getLegalMoves, isTerminal,
-    initialState, parseState,
+    initialState, parseState, isReachable,
     chooseMove, moveValues, mulberry32, decideMedian3,
-    getTestCases, runAllCases, compareAgents, compareAllCases, limitedVsFull,
+    getTestCases, runAllCases, compareAgents, compareAllCases, compareDepths, limitedVsFull,
     runTournament, gamesCSV, positionsCSV, downloadCSV, runSearchComparison,
   } = globalThis.TTT;
 
@@ -128,6 +128,8 @@
       const canClick = !terminal && moves.includes(i) && agentFor(state.turn) === 'human';
       btn.disabled = !canClick;
       btn.dataset.index = i;
+      const content = state.board[i] === EMPTY ? 'vacía' : state.board[i];
+      btn.setAttribute('aria-label', `Casilla ${i}, fila ${Math.floor(i / 3) + 1}, columna ${(i % 3) + 1}, ${content}`);
       btn.addEventListener('click', () => onCellClick(i));
       boardEl.appendChild(btn);
     }
@@ -180,7 +182,7 @@
     const mover = state.turn;
     const branchingFactor = getLegalMoves(state).length;
     applyDecision(
-      { move: i, value: null, nodes: null, prunes: null, time_ms: null, time_ms_median3: null },
+      { move: i, value: null, nodes: null, prunes: null, prunes_effective: null, max_depth_reached: null, time_ms: null, time_ms_median3: null },
       mover,
       'human',
       { branchingFactor, maxDepth: null },
@@ -205,6 +207,9 @@
     // pequeño retardo para que la UI no se sienta instantánea en agentes rápidos
     setTimeout(() => {
       if (gen !== generation) return; // la partida cambió mientras esperaba
+      // Si el usuario cambió el agente de este lado mientras esperaba, no se
+      // juega con el agente anterior: se vuelve a decidir con el actual.
+      if (agentFor(state.turn) !== agent) { pendingAgentMove = false; maybeAgentMove(); return; }
       const st = currentState();
       const depth = depthValue();
       const branchingFactor = getLegalMoves(st).length;
@@ -238,6 +243,7 @@
       dash(dec.value),
       dash(dec.nodes),
       dash(dec.prunes),
+      dash(dec.prunes_effective),
       dec.time_ms === null || dec.time_ms === undefined ? '—' : dec.time_ms.toFixed(2),
       dec.time_ms_median3 === null || dec.time_ms_median3 === undefined ? '—' : dec.time_ms_median3.toFixed(2),
     ];
@@ -250,8 +256,9 @@
     const depthText = context.maxDepth === null || context.maxDepth === undefined
       ? '—'
       : context.maxDepth === 9 ? '9 (completa)' : context.maxDepth;
+    const reached = dec.max_depth_reached === null || dec.max_depth_reached === undefined ? '—' : dec.max_depth_reached;
     $('decision-context').textContent =
-      `Factor de ramificación: ${context.branchingFactor} · Profundidad máxima: ${depthText}`;
+      `Factor de ramificación: ${context.branchingFactor} · Profundidad máxima (límite): ${depthText} · Profundidad alcanzada: ${reached}`;
   }
 
   // Tablero pequeño con el valor (perspectiva de X) de cada jugada candidata.
@@ -302,11 +309,26 @@
     state.turn = turn;
     state.history = [];
     rng = mulberry32(parseInt($('seed').value, 10) || 1);
-    metricsBody.innerHTML = '<tr><td colspan="8" class="muted">—</td></tr>';
+    metricsBody.innerHTML = '<tr><td colspan="9" class="muted">—</td></tr>';
     $('decision-context').textContent = '';
+    showPositionWarning(board, turn);
     renderMoveValues(null, null, null, X);
     render();
     maybeAgentMove();
+  }
+
+  // Avisa si la posición cargada no puede darse en una partida real.
+  function showPositionWarning(board, turn, error) {
+    const el = $('position-warning');
+    el.className = 'position-warning';
+    if (error) {
+      el.textContent = `No se pudo cargar la posición: ${error}`;
+      el.classList.add('fail');
+    } else if (!isReachable({ board, turn })) {
+      el.textContent = 'Aviso: esta posición no es alcanzable jugando desde el inicio (revisa la cantidad de X y O, el turno o si hay dos ganadores). Las métricas y pruebas sobre ella pueden no ser representativas.';
+    } else {
+      el.textContent = '';
+    }
   }
 
   function newGame() {
@@ -324,7 +346,7 @@
     try {
       st = parseState(JSON.parse($('json-input').value));
     } catch (e) {
-      alert('JSON inválido: ' + e.message);
+      showPositionWarning(null, null, e.message);
       return;
     }
     startFrom(st.board, st.turn);
@@ -342,21 +364,27 @@
     el.innerHTML = '';
     const block = document.createElement('div');
     block.className = 'result-block';
-    let html = '<table><tr><th>Tablero</th><th>Turno</th><th>Profundidad</th><th>Ramificación</th><th>Agente</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Tiempo mediana 3 (ms)</th><th>Reducción</th></tr>';
+    let html = '<table><tr><th>Tablero</th><th>Turno</th><th>Profundidad</th><th>Ramificación</th><th>Agente</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Podas efect.</th><th>Tiempo mediana 3 (ms)</th><th>Reducción</th></tr>';
     for (const cmp of list) {
       for (const [agent, r] of [['minimax', cmp.minimax], ['alphabeta', cmp.alphabeta]]) {
         html += `<tr><td>${formatBoard(cmp.board)}</td><td>${cmp.turn}</td><td>${depthLabel(cmp.depth)}</td><td>${cmp.branching_factor}</td><td>${agent}</td>` +
-          `<td>${r.move}</td><td>${r.value}</td><td>${r.nodes}</td><td>${r.prunes}</td>` +
+          `<td>${r.move}</td><td>${r.value}</td><td>${r.nodes}</td><td>${r.prunes}</td><td>${r.prunes_effective}</td>` +
           `<td>${r.time_ms_median3.toFixed(2)}</td><td>${agent === 'alphabeta' ? cmp.reduction_pct.toFixed(1) + '%' : '—'}</td></tr>`;
       }
-      html += `<tr><td colspan="11" class="muted">Mismo valor: ${cmp.same_value} · Misma jugada: ${cmp.same_move} · Profundidad máxima: ${cmp.max_depth}</td></tr>`;
+      html += `<tr><td colspan="12" class="muted">Mismo valor: ${cmp.same_value} · Misma jugada: ${cmp.same_move} · Profundidad máxima (límite): ${cmp.max_depth}</td></tr>`;
     }
     html += '</table>';
     block.innerHTML = html;
     el.appendChild(block);
   }
 
+  function terminalNotice(targetId) {
+    const el = $(targetId);
+    el.innerHTML = '<p class="panel-status">La posición actual es terminal: no hay jugadas legales (factor de ramificación 0), así que no hay nada que comparar. Carga otra posición.</p>';
+  }
+
   function compareCurrent() {
+    if (isTerminal(state)) { terminalNotice('compare-results'); return; }
     const d = depthValue();
     renderCompareResults([compareAgents(currentState(), d === 'full' ? 'full' : d)]);
   }
@@ -371,7 +399,7 @@
     el.innerHTML = '';
     const block = document.createElement('div');
     block.className = 'result-block';
-    let html = '<table><tr><th>Caso</th><th>Tablero</th><th>Agente</th><th>Profundidad</th><th>Ramificación</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Tiempo mediana 3 (ms)</th><th>Resultado</th></tr>';
+    let html = '<table><tr><th>Caso</th><th>Tablero</th><th>Agente</th><th>Profundidad</th><th>Ramificación</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Podas efect.</th><th>Tiempo mediana 3 (ms)</th><th>Resultado</th></tr>';
     for (const r of results) {
       const cls = r.pass ? 'ok' : 'fail';
       const detail = r.checks.map((c) => {
@@ -380,7 +408,7 @@
         return `${c.name}: esperado ${expected}, observado ${observed} ${c.pass ? '✓' : '✗'}`;
       }).join('; ');
       html += `<tr class="${cls}"><td>${r.id}</td><td>${formatBoard(r.board)}</td><td>${r.agent}</td><td>${depthLabel(r.depth)}</td>` +
-        `<td>${r.branching_factor}</td><td>${moveLabel(r.move)}</td><td>${r.value}</td><td>${r.nodes}</td><td>${r.prunes}</td>` +
+        `<td>${r.branching_factor}</td><td>${moveLabel(r.move)}</td><td>${r.value}</td><td>${r.nodes}</td><td>${r.prunes}</td><td>${r.prunes_effective}</td>` +
         `<td>${r.time_ms_median3.toFixed(2)}</td><td>${r.pass ? 'PASS' : 'FAIL'} — ${detail}</td></tr>`;
     }
     html += '</table>';
@@ -408,13 +436,42 @@
           `<td>${r.draw_to_loss}</td><td>${r.forced_losses}</td><td>${r.example || '—'}</td></tr>`;
       }
       html += '</table>';
-      html += '<p class="metric-note">La búsqueda completa no cae en derrotas forzadas. ' +
-        'Profundidad 3 comete menos errores totales que 2, pero cae en más derrotas forzadas (55 frente a 12): ' +
-        'con profundidad impar el último ply es del propio agente y la heurística no ve la respuesta del rival.</p>';
+      const byDepth = Object.fromEntries(rows.map((r) => [String(r.depth), r]));
+      const forced = rows.map((r) => `profundidad ${depthLabel(r.depth).toString().toLowerCase()}: ${r.forced_losses}`).join(' · ');
+      html += `<p class="metric-note">Derrotas forzadas — ${forced}.</p>`;
+      if (byDepth['1'] && byDepth['2'] && byDepth['3'] && byDepth['full'] && byDepth['full'].forced_losses === 0 &&
+          byDepth['3'].suboptimal < byDepth['2'].suboptimal && byDepth['3'].forced_losses > byDepth['2'].forced_losses) {
+        html += `<p class="metric-note">Profundidad 3 comete menos errores totales que 2 (${byDepth['3'].suboptimal} frente a ${byDepth['2'].suboptimal}), ` +
+          `pero cae en más derrotas forzadas (${byDepth['3'].forced_losses} frente a ${byDepth['2'].forced_losses}): ` +
+          'con profundidad impar el último ply es del propio agente y la heurística no ve la respuesta del rival.</p>';
+      }
       block.innerHTML = html;
       el.innerHTML = '';
       el.appendChild(block);
     }, 20);
+  }
+
+  function renderDepthComparison() {
+    const el = $('depth-results');
+    if (isTerminal(state)) { terminalNotice('depth-results'); return; }
+    const rows = compareDepths(currentState(), [1, 2, 3, 'full']);
+    const block = document.createElement('div');
+    block.className = 'result-block';
+    const first = rows[0];
+    let html = `<p>Posición <strong>${formatBoard(first.board)}</strong>, turno <strong>${first.turn}</strong>. ` +
+      `Con juego perfecto, quien mueve <strong>${first.position_outcome}</strong>.</p>` +
+      '<table><tr><th title="Límite de acciones consecutivas que explora la búsqueda.">Profundidad</th><th>Jugada</th><th>Valor</th><th>Nodos</th><th>Podas</th><th>Podas efect.</th>' +
+      '<th title="Desenlace con juego perfecto después de esa jugada.">Desenlace tras la jugada</th><th>¿Óptima?</th><th title="Una derrota forzada es jugar algo que convierte una posición no perdida en perdida.">¿Evita derrota forzada?</th></tr>';
+    for (const r of rows) {
+      const cls = r.avoids_forced_loss ? '' : ' class="fail"';
+      html += `<tr${cls}><td>${depthLabel(r.depth)}</td><td>${moveLabel(r.move)}</td><td>${r.value}</td><td>${r.nodes}</td>` +
+        `<td>${r.prunes}</td><td>${r.prunes_effective}</td><td>${r.move_outcome}</td>` +
+        `<td>${r.optimal ? 'sí' : 'no'}</td><td>${r.avoids_forced_loss ? 'sí' : 'NO'}</td></tr>`;
+    }
+    html += '</table>';
+    block.innerHTML = html;
+    el.innerHTML = '';
+    el.appendChild(block);
   }
 
   function runTournamentUI() {
@@ -443,13 +500,15 @@
     el.innerHTML = '';
     const block = document.createElement('div');
     block.className = 'result-block';
-    let html = `<p>Nodos totales en el árbol de juego completo (con podas por terminal): <strong>${res.gameTreeTotal}</strong></p>`;
+    let html = `<table><tr><th>Algoritmo</th><th>Nodos por nivel</th><th>Total de nodos</th><th>Profundidad máxima</th></tr>`;
     for (const [name, r] of [['BFS', res.bfs], ['DFS', res.dfs], ['DLS', res.dls]]) {
-      html += `<h3>${name}</h3><table><tr><th>Nivel</th><th>Nodos</th></tr>`;
-      r.nodesPerLevel.forEach((n, i) => { html += `<tr><td>${i}</td><td>${n}</td></tr>`; });
-      html += `<tr><td><strong>Total</strong></td><td><strong>${r.totalNodes}</strong></td></tr>`;
-      html += `<tr><td>Profundidad máxima</td><td>${r.maxDepth}</td></tr></table>`;
+      html += `<tr><td>${name}</td><td>${r.nodesPerLevel.join(', ')}</td><td>${r.totalNodes}</td><td>${r.maxDepth}</td></tr>`;
     }
+    html += `<tr><td>Minimax (prof. ${res.depth})</td><td>—</td><td>${res.minimax.nodes}</td><td>${res.minimax.maxDepth}</td></tr>`;
+    html += `<tr><td>Alfa-beta (prof. ${res.depth})</td><td>—</td><td>${res.alphabeta.nodes} (${res.alphabeta.prunes} podas)</td><td>${res.alphabeta.maxDepth}</td></tr>`;
+    html += `<tr><td>Árbol de juego completo (con corte por terminal)</td><td>—</td><td>${res.gameTreeTotal}</td><td>9</td></tr></table>`;
+    html += `<p class="metric-note">A profundidad ${res.depth} BFS, DFS, DLS y Minimax visitan los mismos ${res.bfs.totalNodes} nodos ` +
+      '(1 + 9 + 72); difieren en el orden y en que Minimax alterna MAX/MIN y propaga valores. Alfa-beta visita menos porque descarta ramas que no pueden cambiar la decisión.</p>';
     block.innerHTML = html;
     el.appendChild(block);
   }
@@ -471,6 +530,7 @@
     $('btn-compare-cases').addEventListener('click', compareCases);
     $('btn-run-tests').addEventListener('click', runTests);
     $('btn-run-limited').addEventListener('click', renderLimitedVsFull);
+    $('btn-compare-depths').addEventListener('click', renderDepthComparison);
     $('btn-run-tournament').addEventListener('click', runTournamentUI);
     $('btn-export-games').addEventListener('click', () => {
       const agent = $('exp-agent').value;

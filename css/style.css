@@ -1,246 +1,562 @@
+/* ==========================================================================
+   Tres en Raya · Agentes IA — hoja de estilos
+   Solo presentación: no depende de ni altera la lógica de los scripts.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Paleta */
+  --base: #1e1e2e;
+  --mantle: #181825;
+  --crust: #11111b;
+  --surface-0: #313244;
+  --surface-1: #45475a;
+  --surface-2: #585b70;
+  --line: #313244;
+  --text: #e0e0e0;
+  --text-strong: #cdd6f4;
+  --sub: #a6adc8;
+  --dim: #6c7086;
+
+  --blue: #89b4fa;
+  --lavender: #b4befe;
+  --red: #f38ba8;
+  --green: #a6e3a1;
+  --yellow: #f9e2af;
+  --mauve: #cba6f7;
+  --teal: #94e2d5;
+
+  /* Medidas compartidas: todos los controles miden lo mismo */
+  --control-h: 44px;
+  --radius: 10px;
+  --radius-lg: 16px;
+}
+
 * { box-sizing: border-box; }
 
 body {
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   margin: 0;
-  background: #1e1e2e;
-  color: #e0e0e0;
+  background: var(--base);
+  color: var(--text);
+  line-height: 1.5;
 }
 
+/* ---------- Encabezado ---------- */
 header {
   text-align: center;
-  padding: 1rem;
-  background: #181825;
-  border-bottom: 1px solid #313244;
+  padding: 1.75rem 1rem 1.5rem;
+  background: var(--mantle);
+  border-bottom: 1px solid var(--line);
 }
-header h1 { margin: 0 0 .25rem; font-size: 1.4rem; }
-header p { margin: 0; color: #a6adc8; font-size: .85rem; }
+header h1 {
+  margin: 0 0 .75rem;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  letter-spacing: .01em;
+  color: var(--text-strong);
+}
+header h1 .x { color: var(--blue); }
+header h1 .o { color: var(--red); }
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  justify-content: center;
+  margin-bottom: .6rem;
+}
+.chip {
+  padding: .2rem .8rem;
+  border: 1px solid var(--surface-1);
+  border-radius: 999px;
+  background: var(--base);
+  color: var(--text-strong);
+  font-size: .85rem;
+  font-weight: 600;
+}
+.chip:nth-child(1) { border-color: var(--blue); }
+.chip:nth-child(2) { border-color: var(--green); }
+.chip:nth-child(3) { border-color: var(--red); }
+header p { margin: 0; color: var(--sub); font-size: .92rem; }
 
+/* ---------- Estructura general ---------- */
 main {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
-  padding: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: 1.5rem 1rem;
   max-width: 1500px;
   margin: 0 auto;
 }
 
-/* En pantallas anchas, el tablero queda a la izquierda y las métricas a la
-   derecha; los paneles con tablas ocupan el ancho completo. */
-@media (min-width: 1300px) {
-  main { grid-template-columns: 380px minmax(0, 1fr); }
+/* Pantallas anchas: tablero a la izquierda, métricas a la derecha; los
+   paneles con tablas ocupan todo el ancho. */
+@media (min-width: 1100px) {
+  main { grid-template-columns: 440px minmax(0, 1fr); align-items: stretch; }
   .game-panel { grid-column: 1; }
   .metrics-panel { grid-column: 2; }
   .panel-wide { grid-column: 1 / -1; }
 }
+/* Pantallas medianas/pequeñas: una columna con el tablero centrado */
+@media (max-width: 1099px) {
+  .game-panel { max-width: 560px; width: 100%; margin-inline: auto; }
+}
 
 .panel {
-  background: #181825;
-  border: 1px solid #313244;
-  border-radius: 10px;
-  padding: 1rem;
+  background: var(--mantle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem;
   min-width: 0;
 }
-.table-wrap { overflow-x: auto; }
-#metrics-table { width: 100%; min-width: 620px; }
-.panel h2 { margin-top: 0; font-size: 1rem; color: #cdd6f4; }
 
-.game-panel { display: flex; flex-direction: column; align-items: center; }
+/* Cada sección ancha tiene su propio color de acento */
+.panel-wide { border-top: 3px solid var(--accent, var(--line)); }
+.sec-compare { --accent: var(--blue); }
+.sec-tests   { --accent: var(--green); }
+.sec-limited { --accent: var(--yellow); }
+.sec-exp     { --accent: var(--mauve); }
+.sec-search  { --accent: var(--teal); }
+
+.panel-head { text-align: center; margin-bottom: 1.25rem; }
+.panel-head h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  margin: 0 0 .35rem;
+  font-size: 1.25rem;
+  color: var(--text-strong);
+}
+.panel-head h2::before {
+  content: "";
+  width: .7rem;
+  height: .7rem;
+  border-radius: 50%;
+  background: var(--accent, var(--blue));
+  flex: none;
+}
+.panel-head p { max-width: 62ch; margin: 0 auto; }
+
+.panel h2 { margin-top: 0; font-size: 1.05rem; color: var(--text-strong); }
+
+.table-wrap { overflow-x: auto; }
+#metrics-table { width: 100%; min-width: 760px; }
+
+/* ---------- Tarjeta izquierda: juego ---------- */
+.game-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.game-panel > * { width: 100%; }
 
 .turn-indicator {
-  font-size: 1.1rem;
+  width: auto;
+  min-width: 12rem;
+  text-align: center;
+  padding: .45rem 1.25rem;
+  border: 1px solid var(--surface-1);
+  border-radius: 999px;
+  background: var(--base);
+  font-size: 1.05rem;
   font-weight: 600;
-  margin-bottom: .75rem;
-  min-height: 1.5rem;
+  min-height: 2.4rem;
 }
-.turn-indicator.x { color: #89b4fa; }
-.turn-indicator.o { color: #f38ba8; }
+.turn-indicator.x { color: var(--blue); border-color: var(--blue); }
+.turn-indicator.o { color: var(--red); border-color: var(--red); }
 
 .board {
   display: grid;
-  grid-template-columns: repeat(3, 90px);
-  grid-template-rows: repeat(3, 90px);
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, 372px);
+  margin-inline: auto;
+  padding: 10px;
+  background: var(--crust);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
 }
 
 .cell {
-  background: #313244;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  background: var(--surface-0);
   border: none;
-  border-radius: 8px;
-  font-size: 2.4rem;
+  border-radius: 10px;
+  padding: 0;
+  font-size: clamp(2rem, 9vw, 2.9rem);
   font-weight: 700;
-  color: #cdd6f4;
+  line-height: 1;
+  color: var(--text-strong);
   cursor: pointer;
   transition: background .15s;
 }
-.cell:hover:not(:disabled) { background: #45475a; }
+.cell:hover:not(:disabled) { background: var(--surface-1); }
 .cell:disabled { cursor: default; }
-.cell.x { color: #89b4fa; }
-.cell.o { color: #f38ba8; }
-.cell.win { background: #a6e3a1; color: #1e1e2e; }
+.cell.x { color: var(--blue); }
+.cell.o { color: var(--red); }
+.cell.win { background: var(--green); color: var(--base); }
 
 .game-result {
-  margin-top: .75rem;
+  text-align: center;
   font-size: 1.05rem;
   font-weight: 600;
   min-height: 1.4rem;
 }
 
-.move-history,
-.metric-note {
-  color: #a6adc8;
-  font-size: .78rem;
-  line-height: 1.4;
-  margin: .55rem 0 .75rem;
-  max-width: 46rem;
-}
+/* Historial de jugadas */
 .move-history {
   display: flex;
   justify-content: center;
-  margin: .55rem 0 .75rem;
+  margin: 0;
 }
 .history-table {
+  width: auto;
   border-collapse: collapse;
-  font-size: .78rem;
+  font-size: .9rem;
 }
 .history-table caption {
-  color: #a6adc8;
-  font-size: .72rem;
-  padding-bottom: .2rem;
+  color: var(--sub);
+  font-size: .85rem;
+  padding-bottom: .3rem;
 }
 .history-table th,
 .history-table td {
-  border: 1px solid #313244;
-  padding: .18rem .65rem;
+  border: 1px solid var(--line);
+  padding: .2rem .7rem;
   text-align: center;
-  min-width: 2.4rem;
+  min-width: 2.6rem;
+  background: transparent;
 }
-.history-table th { color: #a6adc8; font-weight: 600; }
-.history-table td.x { color: #89b4fa; }
-.history-table td.o { color: #f38ba8; }
-.history-table td.last-move { background: #313244; font-weight: 700; }
-.metric-note strong { color: #cdd6f4; }
-.metric-note ul { margin: .4rem 0 0; padding-left: 1.1rem; }
-.metric-note li { margin: .18rem 0; }
-.metric-note details { margin-top: .35rem; }
-.metric-note summary { cursor: pointer; color: #89b4fa; }
-.panel-status { color: #a6adc8; font-size: .85rem; }
+.history-table th { color: var(--sub); font-weight: 600; }
+.history-table td.x { color: var(--blue); }
+.history-table td.o { color: var(--red); }
+.history-table td.last-move { background: var(--surface-0); font-weight: 700; }
 
+/* ---------- Controles y botones (mismo tamaño y estilo en toda la página) ---------- */
 .controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .6rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 240px));
+  gap: .75rem 1rem;
   justify-content: center;
-  margin-top: .9rem;
+  align-items: end;
 }
-.controls label {
+.game-panel .controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.controls label,
+.position-loader label {
   display: flex;
   flex-direction: column;
-  font-size: .75rem;
-  color: #a6adc8;
-  gap: .2rem;
+  gap: .3rem;
+  min-width: 0;
+  font-size: .85rem;
+  font-weight: 600;
+  color: var(--sub);
 }
-.controls select, .controls input {
-  background: #313244;
-  color: #e0e0e0;
-  border: 1px solid #45475a;
-  border-radius: 6px;
-  padding: .3rem .5rem;
+
+select,
+input {
+  width: 100%;
+  height: var(--control-h);
+  background: var(--surface-0);
+  color: var(--text);
+  border: 1px solid var(--surface-1);
+  border-radius: 8px;
+  padding: 0 .75rem;
+  font: inherit;
+  font-size: .95rem;
+  font-weight: 400;
 }
+select { cursor: pointer; }
+input::placeholder { color: var(--dim); }
 
 button {
-  background: #89b4fa;
-  color: #1e1e2e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--control-h);
+  background: var(--blue);
+  color: var(--base);
   border: none;
   border-radius: 8px;
-  padding: .5rem .9rem;
+  padding: .4rem 1rem;
+  font: inherit;
+  font-size: .95rem;
   font-weight: 600;
-  cursor: pointer;
-}
-button:hover { background: #b4befe; }
-button.secondary { background: #45475a; color: #e0e0e0; }
-button.secondary:hover { background: #585b70; }
-
-.position-loader {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  justify-content: center;
-  align-items: center;
-  margin-top: .9rem;
-  font-size: .8rem;
-  color: #a6adc8;
-}
-.position-loader select, .position-loader input {
-  background: #313244;
-  color: #e0e0e0;
-  border: 1px solid #45475a;
-  border-radius: 6px;
-  padding: .3rem .5rem;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: .85rem;
-}
-th, td { padding: .4rem .5rem; text-align: left; border-bottom: 1px solid #313244; }
-th { color: #a6adc8; font-weight: 600; }
-
-pre {
-  background: #11111b;
-  border-radius: 8px;
-  padding: .75rem;
-  font-size: .85rem;
-  overflow-x: auto;
-}
-
-.muted { color: #a6adc8; font-size: .85rem; }
-.ok { color: #a6e3a1; }
-.fail { color: #f38ba8; }
-
-.result-block {
-  background: #11111b;
-  border-radius: 8px;
-  padding: .75rem;
-  margin-top: .75rem;
-  font-size: .85rem;
-  overflow-x: auto;
-}
-.result-block table { font-size: .8rem; }
-
-footer {
+  line-height: 1.25;
   text-align: center;
-  color: #6c7086;
-  font-size: .75rem;
-  padding: 1rem;
+  cursor: pointer;
+  transition: background .15s, transform .05s;
 }
+button:hover { background: var(--lavender); }
+button:active { transform: translateY(1px); }
+button.secondary { background: var(--surface-1); color: var(--text); }
+button.secondary:hover { background: var(--surface-2); }
+/* Los botones del tablero (.cell) conservan su propio estilo */
+button.cell { width: 100%; min-height: 0; padding: 0; background: var(--surface-0); }
+button.cell:hover:not(:disabled) { background: var(--surface-1); }
+button.cell.win { background: var(--green); }
 
-/* Grupo de botones: separación horizontal y vertical cuando se apilan */
+/* "Nueva partida" ocupa todo el ancho del bloque de controles */
+.game-panel .controls #btn-new { grid-column: 1 / -1; }
+
+/* Grupo de botones: columnas de igual ancho, centradas */
 .actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 340px));
+  gap: .75rem;
+  justify-content: center;
+}
+.panel-wide .controls + .actions { margin-top: .85rem; }
+
+/* Cargar posición */
+.position-loader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .6rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: .9rem;
+  color: var(--sub);
+}
+.position-warning {
+  min-height: 1.2rem;
+  margin: 0;
+  color: var(--yellow);
+  font-size: .9rem;
+  line-height: 1.4;
+  text-align: center;
+}
+.position-warning.fail { color: var(--red); }
+
+/* ---------- Tarjeta derecha: métricas (todo centrado) ---------- */
+.metrics-panel {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+/* Los bloques se reparten la altura sobrante, así la tarjeta derecha
+   iguala a la izquierda sin dejar un hueco al final. */
+.metrics-panel .block {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1.25rem 0;
+}
+.metrics-panel .block:first-child { padding-top: 0; }
+.metrics-panel .block:last-child { padding-bottom: 0; }
+.metrics-panel .block + .block { border-top: 1px solid var(--line); }
+.metrics-panel h2 { text-align: center; margin-bottom: .75rem; }
+
+.metric-note,
+.metrics-panel .muted {
+  max-width: 52rem;
+  margin: .6rem auto;
+  color: var(--sub);
+  font-size: .92rem;
+  line-height: 1.5;
+}
+.metric-note strong { color: var(--text-strong); }
+
+/* Leyenda */
+.legend {
   display: flex;
   flex-wrap: wrap;
-  gap: .6rem;
+  gap: .4rem 1.25rem;
+  justify-content: center;
+  list-style: none;
+  margin: .75rem 0 1rem;
+  padding: 0;
+  color: var(--sub);
+  font-size: .9rem;
 }
+.legend li { display: flex; align-items: center; gap: .4rem; }
+.swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 4px;
+  background: var(--surface-0);
+}
+.swatch-chosen { background: var(--green); }
+.swatch-best { outline: 2px solid var(--blue); outline-offset: -2px; }
+.swatch-taken { background: var(--surface-0); border: 1px solid var(--sub); }
 
-/* Valores por jugada de la última decisión */
+/* Mini tablero de valores por jugada */
 .mini-board {
   display: grid;
-  grid-template-columns: repeat(3, 48px);
-  gap: 4px;
-  margin-bottom: 1rem;
+  grid-template-columns: repeat(3, 64px);
+  gap: 5px;
+  justify-content: center;
+  margin: 0 auto 1rem;
+  padding: 8px;
+  width: fit-content;
+  background: var(--crust);
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 .mini-board.hidden { display: none; }
 .mv-cell {
-  height: 48px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #313244;
-  border-radius: 6px;
-  font-size: .85rem;
+  background: var(--surface-0);
+  border-radius: 8px;
+  font-size: 1.05rem;
   font-weight: 600;
 }
-.mv-cell.taken { color: #6c7086; }
-.mv-cell.best { outline: 2px solid #89b4fa; outline-offset: -2px; }
-.mv-cell.chosen { background: #a6e3a1; color: #1e1e2e; outline: 2px solid #a6e3a1; }
+.mv-cell.taken { color: var(--sub); }
+.mv-cell.best { outline: 2px solid var(--blue); outline-offset: -2px; }
+.mv-cell.chosen { background: var(--green); color: var(--base); outline: 2px solid var(--green); }
+
+/* Explicación desplegable */
+details.metric-note {
+  max-width: 52rem;
+  margin: 1rem auto 0;
+  padding: .5rem 1rem;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+details.metric-note summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+details.metric-note ul {
+  margin: .75rem 0 .5rem;
+  padding-left: 1.1rem;
+  text-align: left;
+}
+details.metric-note li { margin: .5rem 0; }
+
+/* Posición actual */
+pre {
+  background: var(--crust);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: .9rem 1.25rem;
+  font-size: .95rem;
+  overflow-x: auto;
+  text-align: left;
+}
+#position-info {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+/* ---------- Tablas ---------- */
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: .92rem;
+}
+th, td {
+  padding: .6rem .75rem;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  color: var(--sub);
+  font-weight: 600;
+  background: var(--crust);
+}
+thead th:first-child { border-top-left-radius: 8px; }
+thead th:last-child { border-top-right-radius: 8px; }
+tbody tr:nth-child(even) td { background: rgba(49, 50, 68, .25); }
+tbody tr:hover td { background: rgba(69, 71, 90, .35); }
+th[title] { cursor: help; text-decoration: underline dotted var(--dim); text-underline-offset: 3px; }
+summary { cursor: pointer; }
+
+/* ---------- Secciones anchas ---------- */
+.muted { color: var(--sub); font-size: .95rem; }
+.panel-wide > .muted,
+.panel-wide > .note-grid { margin-top: 1rem; }
+
+.note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: .75rem;
+  margin: 1rem 0;
+}
+.note {
+  margin: 0;
+  padding: .85rem 1rem;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent, var(--surface-1));
+  border-radius: var(--radius);
+  color: var(--sub);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.note strong { color: var(--text-strong); }
+code {
+  padding: .1rem .35rem;
+  background: var(--crust);
+  border-radius: 4px;
+  font-size: .88em;
+  color: var(--text-strong);
+}
+
+/* Contenedores de resultados generados por los scripts */
+.results { margin-top: 1.25rem; overflow-x: auto; }
+.results:empty { display: none; }
+
+.result-block {
+  background: var(--crust);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-top: .75rem;
+  font-size: .95rem;
+  overflow-x: auto;
+}
+.result-block table { font-size: .9rem; }
+
+.panel-status { color: var(--sub); font-size: .95rem; }
+.ok { color: var(--green); }
+.fail { color: var(--red); }
+
+/* ---------- Pie ---------- */
+footer {
+  max-width: 1500px;
+  margin: 0 auto;
+  text-align: center;
+  color: var(--sub);
+  font-size: .85rem;
+  padding: 1rem 1rem 2rem;
+}
+footer p { margin: .2rem 0; }
+
+/* ---------- Accesibilidad ---------- */
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+
+/* ---------- Móvil ---------- */
+@media (max-width: 520px) {
+  .panel { padding: 1rem; }
+  .actions { grid-template-columns: minmax(0, 1fr); }
+  .mini-board { grid-template-columns: repeat(3, 56px); }
+  .mv-cell { height: 56px; }
+}

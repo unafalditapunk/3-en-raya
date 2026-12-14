@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import os from 'node:os';
 // Los archivos de js/ son scripts clásicos (para que index.html abra con doble
 // clic) que publican sus funciones en globalThis.TTT. Se cargan en orden.
 import '../js/game.js';
@@ -14,8 +15,9 @@ import '../js/experiments.js';
 
 const {
   runAllCases, compareAllCases, runTournament, limitedVsFull, runSearchComparison,
-  positionsCSV, testsCSV, toCSV,
+  positionsCSV, testsCSV, depthComparisonCSV, compareDepths, toCSV,
   initialState, getLegalMoves, applyMove, isTerminal, chooseMove, result,
+  boardFromString, isReachable, getTestCases,
 } = globalThis.TTT;
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'results');
@@ -35,13 +37,24 @@ console.log('=== Verificación de errores comunes del motor ===');
   assert(child !== initial && child.board !== initial.board, 'applyMove debe devolver un estado nuevo');
   assert(getLegalMoves(initial).length === 9, 'la posición inicial debe tener 9 acciones legales');
   assert(getLegalMoves(initial).every((mv) => initial.board[mv] === '.'), 'getLegalMoves solo debe devolver casillas vacías');
-  const terminalState = { board: 'XXX.O....'.split(''), turn: 'O' };
+  const terminalState = { board: 'XXXOO....'.split(''), turn: 'O' };
   assert(isTerminal(terminalState) && result(terminalState.board) === 'X', 'el terminal debe detectarse');
+  assert(getLegalMoves(terminalState).length === 0, 'un terminal con casillas libres no debe tener jugadas legales');
   assert(chooseMove(terminalState, 'alphabeta', { depth: 'full' }).move === null, 'el agente no debe jugar en un terminal');
+  let threw = false;
+  try { applyMove(initial, 0) && applyMove(applyMove(initial, 0), 0); } catch { threw = true; }
+  assert(threw, 'applyMove debe rechazar una casilla ocupada');
+  threw = false;
+  try { boardFromString('XZ.......'); } catch { threw = true; }
+  assert(threw, 'boardFromString debe rechazar caracteres inválidos');
+  assert(!isReachable({ board: 'XXX.O....'.split(''), turn: 'O' }), 'XXX.O.... no es alcanzable (3 X y 1 O)');
+  assert(getTestCases().every((c) => isReachable({ board: c.board.split(''), turn: c.turn })), 'todos los casos de prueba deben ser alcanzables');
+  const hz = compareDepths({ board: '.X.O.X...'.split(''), turn: 'O' }, [1, 2, 3, 'full']);
+  assert(hz.slice(0, 3).every((r) => !r.avoids_forced_loss) && hz[3].avoids_forced_loss, 'en .X.O.X... las búsquedas limitadas caen en derrota forzada y la completa no');
   const comparisons = compareAllCases('full');
   assert(comparisons.every((c) => c.same_value && c.same_move), 'Minimax y alfa-beta deben coincidir');
   assert(comparisons.every((c) => c.alphabeta.nodes <= c.minimax.nodes), 'alfa-beta no debe visitar más nodos que Minimax');
-  console.log('OK: sin mutación del padre, acciones legales, terminal y poda correcta.');
+  console.log('OK: sin mutación del padre, acciones legales, terminal, validaciones, alcanzabilidad y poda correcta.');
 }
 
 console.log('\n=== Casos de prueba (alfa-beta, profundidad completa) -> tests.csv ===');
@@ -54,10 +67,18 @@ save('tests.csv', testsCSV('alphabeta', 'full'));
 console.log('\n=== Minimax vs alfa-beta, profundidades 1, 2 y completa -> positions.csv ===');
 for (const depth of [1, 2, 'full']) {
   for (const cmp of compareAllCases(depth)) {
-    console.log(`prof=${String(depth).padEnd(4)} ${cmp.board} ${cmp.turn} | MM: j=${cmp.minimax.move} v=${cmp.minimax.value} n=${cmp.minimax.nodes} | AB: j=${cmp.alphabeta.move} v=${cmp.alphabeta.value} n=${cmp.alphabeta.nodes} podas=${cmp.alphabeta.prunes} | red=${cmp.reduction_pct.toFixed(1)}% mismoValor=${cmp.same_value} mismaJugada=${cmp.same_move}`);
+    console.log(`prof=${String(depth).padEnd(4)} ${cmp.board} ${cmp.turn} | MM: j=${cmp.minimax.move} v=${cmp.minimax.value} n=${cmp.minimax.nodes} | AB: j=${cmp.alphabeta.move} v=${cmp.alphabeta.value} n=${cmp.alphabeta.nodes} podas=${cmp.alphabeta.prunes} (efectivas ${cmp.alphabeta.prunes_effective}) | red=${cmp.reduction_pct.toFixed(1)}% mismoValor=${cmp.same_value} mismaJugada=${cmp.same_move}`);
   }
 }
 save('positions.csv', positionsCSV([1, 2, 'full']));
+
+console.log('\n=== Misma posición, distintas profundidades (¿evita derrota forzada?) -> depth_comparison.csv ===');
+for (const c of getTestCases()) {
+  const rows = compareDepths({ board: c.board.split(''), turn: c.turn }, [1, 2, 3, 'full']);
+  if (rows.length === 0) continue;
+  console.log(`${c.id.padEnd(20)} ` + rows.map((r) => `p${r.depth}:${r.move}${r.avoids_forced_loss ? '' : '(DERROTA FORZADA)'}`).join('  '));
+}
+save('depth_comparison.csv', depthComparisonCSV([1, 2, 3, 'full']));
 
 console.log('\n=== Torneos vs aleatorio (10 partidas, 5 por lado) -> games.csv, games_summary.csv ===');
 const games = [];
@@ -89,7 +110,26 @@ for (const [name, r] of [['BFS', sc.bfs], ['DFS', sc.dfs], ['DLS', sc.dls]]) {
     algorithm: name, level, nodes, total_nodes: r.totalNodes, max_depth: r.maxDepth,
   }));
 }
+console.log(`Minimax prof. ${sc.depth}: ${sc.minimax.nodes} nodos | Alfa-beta: ${sc.alphabeta.nodes} nodos, ${sc.alphabeta.prunes} podas`);
 console.log(`Árbol de juego completo (nodos con poda por terminal): ${sc.gameTreeTotal}`);
+searchRows.push(
+  { algorithm: 'Minimax', level: 'total', nodes: sc.minimax.nodes, total_nodes: sc.minimax.nodes, max_depth: sc.minimax.maxDepth },
+  { algorithm: 'Alfa-beta', level: 'total', nodes: sc.alphabeta.nodes, total_nodes: sc.alphabeta.nodes, max_depth: sc.alphabeta.maxDepth },
+  { algorithm: 'Arbol_juego_completo', level: 'total', nodes: sc.gameTreeTotal, total_nodes: sc.gameTreeTotal, max_depth: 9 },
+);
 save('search.csv', toCSV(searchRows, ['algorithm', 'level', 'nodes', 'total_nodes', 'max_depth']));
+
+// Registro del entorno de medición ("mismo dispositivo, sin interfaz").
+const cpus = os.cpus();
+save('entorno.txt', [
+  'Entorno de medición de tiempos (generado por scripts/run_experiments.mjs)',
+  `Fecha: ${new Date().toISOString()}`,
+  `Comando: node scripts/run_experiments.mjs  (npm run experiments)`,
+  `Node.js: ${process.version}`,
+  `Sistema: ${os.type()} ${os.release()} (${os.arch()})`,
+  `CPU: ${cpus.length ? cpus[0].model : 'desconocida'} x${cpus.length}`,
+  `Memoria: ${(os.totalmem() / 1024 ** 3).toFixed(1)} GB`,
+  'Sin interfaz gráfica; tiempo de decisión = mediana de 3 ejecuciones.',
+].join('\n'));
 
 console.log('\nCSV escritos en results/');

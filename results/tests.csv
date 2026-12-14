@@ -1,7 +1,8 @@
-id,board,turn,agent,depth,branching_factor,max_depth,expected_move,observed_move,value,nodes,prunes,time_ms,time_ms_median3,expected_result,observed_result,pass
-inicial,.........,X,alphabeta,full,9,9,,0,0,20866,7692,3.146,2.993,draw,draw,true
-victoria_inmediata,XX.OX.OO.,X,alphabeta,full,3,9,2,2,99,6,1,0.005,0.004,X,X,true
-bloqueo_amenaza,O.X.O.X..,X,alphabeta,full,5,9,8,8,97,139,31,0.029,0.016,X,X,true
-doble_amenaza,XOXOXO...,X,alphabeta,full,3,9,6|8,6,99,6,1,0.003,0.002,X,X,true
-empate_tablero_lleno,XOXOOXXXO,O,alphabeta,full,0,9,,,0,0,0,0.001,0.001,draw,draw,true
-terminal_con_libres,XXX.O....,O,alphabeta,full,5,9,,,100,0,0,0.001,0.000,X,X,true
+id,board,turn,agent,depth,branching_factor,max_depth,expected_move,observed_move,value,nodes,prunes,prunes_effective,max_depth_reached,time_ms,time_ms_median3,expected_result,observed_result,pass
+inicial,.........,X,alphabeta,full,9,9,,0,0,20866,7692,4856,9,2.436,1.991,draw,draw,true
+victoria_inmediata,XX.OX.OO.,X,alphabeta,full,3,9,2,2,99,6,1,1,3,0.001,0.001,X,X,true
+bloqueo_amenaza,O.X.O.X..,X,alphabeta,full,5,9,8,8,97,139,31,9,5,0.013,0.008,X,X,true
+doble_amenaza,XOXOXO...,X,alphabeta,full,3,9,6|8,6,99,6,1,1,3,0.031,0.002,X,X,true
+horizonte_limitado,.X.O.X...,O,alphabeta,full,6,9,,2,0,268,107,58,6,0.097,0.019,draw,draw,true
+empate_tablero_lleno,XOXOOXXXO,O,alphabeta,full,0,9,,,0,0,0,0,0,0.001,0.000,draw,draw,true
+terminal_con_libres,XXXOO....,O,alphabeta,full,0,9,,,100,0,0,0,0,0.000,0.000,X,X,true

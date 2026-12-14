@@ -39,6 +39,13 @@
       expect: { result: 'X', move: [6, 8] },
     },
     {
+      id: 'horizonte_limitado',
+      description: 'Posición intermedia alcanzable donde la búsqueda limitada falla: con profundidad 1, 2 y 3 O cae en una derrota forzada; con búsqueda completa empata (juega 2).',
+      board: '.X.O.X...',
+      turn: 'O',
+      expect: { result: 'draw' },
+    },
+    {
       id: 'empate_tablero_lleno',
       description: 'Tablero lleno sin ganador: empate.',
       board: 'XOXOOXXXO',
@@ -47,8 +54,8 @@
     },
     {
       id: 'terminal_con_libres',
-      description: 'Posición ya ganada por X con casillas libres: el juego terminó.',
-      board: 'XXX.O....',
+      description: 'X completó la fila superior en su 3.ª jugada y quedan 4 casillas libres: el juego terminó y no hay jugadas legales.',
+      board: 'XXXOO....',
       turn: 'O',
       expect: { result: 'X' },
     },
@@ -79,6 +86,8 @@
       value: dec.value,
       nodes: dec.nodes,
       prunes: dec.prunes,
+      prunes_effective: dec.prunes_effective,
+      max_depth_reached: dec.max_depth_reached,
       time_ms: dec.time_ms,
       time_ms_median3: dec.time_ms_median3,
       branching_factor: getLegalMoves(state).length,
@@ -197,12 +206,63 @@
   // Búsqueda no adversaria (BFS/DFS/DLS) hasta profundidad 2 para comparar.
   function runSearchComparison(depth = 2) {
     const root = initialState();
+    const mm = chooseMove(root, 'minimax', { depth });
+    const ab = chooseMove(root, 'alphabeta', { depth });
     return {
+      depth,
       bfs: bfs(root, depth),
       dfs: dfs(root, depth),
       dls: dls(root, depth),
+      minimax: { nodes: mm.nodes, maxDepth: mm.max_depth_reached },
+      alphabeta: { nodes: ab.nodes, prunes: ab.prunes, maxDepth: ab.max_depth_reached },
       gameTreeTotal: gameTreeNodes(root),
     };
+  }
+
+  // Valor exacto (búsqueda completa) de un estado, con memoria propia de los
+  // experimentos de análisis. Los agentes NO la usan: Minimax y alfa-beta se
+  // comparan sin caché compartida.
+  const fullMemo = new Map();
+  function fullValue(s) {
+    const key = s.board.join('') + s.turn;
+    if (!fullMemo.has(key)) fullMemo.set(key, utility(s, 0) ?? chooseMove(s, 'alphabeta', { depth: 'full' }).value);
+    return fullMemo.get(key);
+  }
+
+  const outcomeLabel = (n) => (n > 0 ? 'gana' : n < 0 ? 'pierde' : 'empata');
+
+  // Calidad de una jugada según el desenlace con juego perfecto, visto desde
+  // quien mueve: best = lo mejor que podía lograr, got = lo que consigue.
+  // Derrota forzada = pasar de una posición no perdida a una perdida.
+  function moveQuality(state, move) {
+    const sign = state.turn === X ? 1 : -1;
+    const best = Math.sign(sign * fullValue(state));
+    const got = Math.sign(sign * fullValue(applyMove(state, move)));
+    return { best, got, forced_loss: best >= 0 && got < 0, optimal: got >= best };
+  }
+
+  // Métrica particular del enunciado: la MISMA posición con distintas
+  // profundidades, registrando si el agente evita una derrota forzada.
+  function compareDepths(state, depths = [1, 2, 3, 'full']) {
+    if (result(state.board) !== null) return [];
+    return [].concat(depths).map((depth) => {
+      const dec = chooseMove(state, 'alphabeta', { depth });
+      const q = moveQuality(state, dec.move);
+      return {
+        board: state.board.join(''),
+        turn: state.turn,
+        depth,
+        move: dec.move,
+        value: dec.value,
+        nodes: dec.nodes,
+        prunes: dec.prunes,
+        prunes_effective: dec.prunes_effective,
+        position_outcome: outcomeLabel(q.best),
+        move_outcome: outcomeLabel(q.got),
+        optimal: q.optimal,
+        avoids_forced_loss: !q.forced_loss,
+      };
+    });
   }
 
   // Búsqueda limitada vs completa en TODAS las posiciones alcanzables no
@@ -210,12 +270,6 @@
   // óptimo (gana / empata / pierde) para quien mueve? La memoria de valores
   // es solo de este experimento; los agentes no la usan.
   function limitedVsFull(depths = [1, 2, 3]) {
-    const memo = new Map();
-    const fullValue = (s) => {
-      const key = s.board.join('') + s.turn;
-      if (!memo.has(key)) memo.set(key, utility(s, 0) ?? chooseMove(s, 'alphabeta', { depth: 'full' }).value);
-      return memo.get(key);
-    };
     const positions = [];
     const seen = new Set();
     (function visit(s) {
@@ -279,6 +333,7 @@
           rows.push({
             board: cmp.board, turn: cmp.turn, depth, agent,
             move: r.move, value: r.value, nodes: r.nodes, prunes: r.prunes,
+            prunes_effective: r.prunes_effective, max_depth_reached: r.max_depth_reached,
             reduction_pct: agent === 'alphabeta' ? cmp.reduction_pct.toFixed(1) : '',
             branching_factor: cmp.branching_factor,
             max_depth: cmp.max_depth,
@@ -288,7 +343,7 @@
         }
       }
     }
-    return toCSV(rows, ['board', 'turn', 'depth', 'agent', 'move', 'value', 'nodes', 'prunes', 'reduction_pct', 'branching_factor', 'max_depth', 'time_ms', 'time_ms_median3']);
+    return toCSV(rows, ['board', 'turn', 'depth', 'agent', 'move', 'value', 'nodes', 'prunes', 'prunes_effective', 'reduction_pct', 'branching_factor', 'max_depth', 'max_depth_reached', 'time_ms', 'time_ms_median3']);
   }
 
   function gamesCSV(agent = 'alphabeta', depth = 'full', games = 10, seedBase = 1000) {
@@ -308,6 +363,8 @@
         value: r.value ?? '',
         nodes: r.nodes,
         prunes: r.prunes,
+        prunes_effective: r.prunes_effective,
+        max_depth_reached: r.max_depth_reached,
         time_ms: r.time_ms.toFixed(3),
         time_ms_median3: r.time_ms_median3.toFixed(3),
         expected_result: get('resultado', 'expected'), observed_result: get('resultado', 'observed'),
@@ -316,8 +373,20 @@
     });
     return toCSV(rows, [
       'id', 'board', 'turn', 'agent', 'depth', 'branching_factor', 'max_depth',
-      'expected_move', 'observed_move', 'value', 'nodes', 'prunes',
+      'expected_move', 'observed_move', 'value', 'nodes', 'prunes', 'prunes_effective', 'max_depth_reached',
       'time_ms', 'time_ms_median3', 'expected_result', 'observed_result', 'pass',
+    ]);
+  }
+
+  // Misma posición, varias profundidades: una fila por caso no terminal y profundidad.
+  function depthComparisonCSV(depths = [1, 2, 3, 'full']) {
+    const rows = [];
+    for (const c of TEST_CASES) {
+      for (const r of compareDepths(stateFromCase(c), depths)) rows.push({ id: c.id, ...r });
+    }
+    return toCSV(rows, [
+      'id', 'board', 'turn', 'depth', 'move', 'value', 'nodes', 'prunes', 'prunes_effective',
+      'position_outcome', 'move_outcome', 'optimal', 'avoids_forced_loss',
     ]);
   }
 
@@ -335,6 +404,7 @@
 
   Object.assign(TTT, {
     TEST_CASES, getTestCases, runCase, checkCase, runAllCases, limitedVsFull, testsCSV,
+    compareDepths, depthComparisonCSV, moveQuality,
     decideMedian3, compareAgents, compareAllCases, runTournament, runSearchComparison, toCSV,
     positionsCSV, gamesCSV, downloadCSV,
   });
