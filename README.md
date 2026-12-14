@@ -235,6 +235,20 @@ A profundidad 1 no puede haber poda: solo se evalúan los hijos de la raíz, y l
 - Alfa-beta poda a profundidad 2 porque alfa/beta se propagan entre los hijos de la raíz: tras evaluar la primera jugada de X, en cuanto una respuesta de O deja otra jugada por debajo de ese valor, se descartan las respuestas restantes.
 - En `O.X.O.X..` hay 3 podas pero **0 podas efectivas** y 0 % de reducción: los cortes ocurren en el **último** hijo de cada nodo, así que no queda ningún hermano por descartar. Una poda solo ahorra nodos si quedan hermanos sin explorar.
 
+### Empates entre jugadas óptimas
+
+Cuando varias jugadas tienen el mismo valor minimax, el agente elige la de **menor índice**: recorre las casillas de 0 a 8 y solo cambia de jugada si encuentra un valor estrictamente mejor. Minimax y alfa-beta recorren las jugadas en el mismo orden y alfa-beta calcula exacto el valor de la primera jugada óptima, así que **los dos eligen siempre la misma**. Valores con búsqueda completa (perspectiva de X; X elige el mayor y O el menor):
+
+| Caso | Turno | Valor de cada jugada | Jugadas óptimas | Elige |
+|---|---|---|---|---|
+| `inicial` | X | las 9 valen 0 | 0, 1, 2, 3, 4, 5, 6, 7, 8 | 0 |
+| `victoria_inmediata` | X | 2: 99 · 5: −98 · 8: 99 | 2 y 8 (las dos ganan ya) | 2 |
+| `doble_amenaza` | X | 6: 99 · 7: 97 · 8: 99 | 6 y 8 (las dos ganan ya) | 6 |
+| `horizonte_limitado` | O | 0: 94 · 2: 0 · 4: 96 · 6: 94 · 7: 96 · 8: 0 | 2 y 8 (las dos empatan) | 2 |
+| `bloqueo_amenaza` | X | 1, 3, 5, 7: −98 · 8: 97 | solo 8 | 8 |
+
+Elegir otra jugada óptima no cambia el desenlace con juego perfecto, pero sí el torneo contra el aleatorio (ver *Torneo contra aleatorio*). En la interfaz, el panel *Valores por jugada* marca con `*` las jugadas que empatan con la elegida.
+
 ### Misma posición, distintas profundidades (`depth_comparison.csv`)
 
 Es la métrica particular del enunciado: comparar búsqueda completa y limitada **en una misma posición** y registrar si el agente evita una derrota forzada. En `horizonte_limitado` (`.X.O.X...`, turno de O) la posición es un empate con juego perfecto:
@@ -277,6 +291,8 @@ Para cada una de las **4 520 posiciones alcanzables no terminales** se compara l
 
 Ningún agente de búsqueda pierde. Que la búsqueda completa gane menos que la limitada contra el aleatorio no es un error: Minimax supone un rival **óptimo**, y contra él muchas jugadas valen 0 (empate), así que el desempate elige la de menor índice en vez de la que más complica a un rival que falla. La heurística de las búsquedas limitadas sí prefiere crear amenazas, que un rival aleatorio no sabe bloquear. Detalle por partida en `results/games.csv`.
 
+**Empate por límite de reglas:** no aplica. Cada jugada ocupa una casilla, así que una partida termina como mucho en 9 jugadas; no hace falta un tope de turnos y ninguna de las 60 partidas de `games.csv` terminó por límite.
+
 ### Búsqueda no adversaria: BFS / DFS / DLS (profundidad 2, posición inicial)
 
 | Algoritmo | Nodos por nivel | Total | Profundidad máxima |
@@ -316,6 +332,14 @@ BFS/UCS solo minimizan profundidad/costo y visitan el mismo árbol sin distingui
 3. **Heurística más fina**: penalizar amenazas del rival que exigen respuesta inmediata ("must-block") para que búsquedas cortas no regalen victorias.
 4. **Desempate por heurística** entre jugadas de igual valor minimax (en vez de menor índice), para aprovechar a rivales no óptimos.
 5. Extender la profundidad configurable y medir el punto de rendimientos decrecientes.
+
+## Conclusiones
+
+- **La búsqueda completa juega perfecto en tres en raya:** nunca cae en una derrota forzada (0 de 4 520 posiciones), gana en cuanto puede y dos agentes completos empatan, que es el valor teórico del juego.
+- **Alfa-beta da exactamente las mismas decisiones que Minimax** (mismo valor y jugada en las 4 520 posiciones) visitando muchos menos nodos: 20 866 frente a 549 946 desde la posición inicial (96,2 % menos).
+- **La profundidad limitada es más barata pero comete errores:** a profundidad 2 elige una jugada subóptima en 155 posiciones y cae en una derrota forzada en 12. El horizonte importa más que la heurística: `horizonte_limitado` se pierde a profundidad 1, 2 y 3 y solo la búsqueda completa lo salva.
+- **Jugar óptimo no es lo mismo que ganar más:** contra el aleatorio la búsqueda completa gana 8 de 10 y la limitada 10 de 10, porque Minimax supone un rival perfecto y desempata por menor índice. Ningún agente de búsqueda pierde una partida.
+- **BFS, DFS y DLS recorren el mismo árbol que Minimax** (82 nodos a profundidad 2), pero no deciden jugadas: les falta alternar MAX/MIN y propagar valores, que es lo que convierte la búsqueda en un agente.
 
 ## Estructura
 
