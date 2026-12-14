@@ -1,0 +1,8 @@
+Entorno de medición de tiempos (generado por scripts/run_experiments.mjs)
+Fecha: 2026-12-14T04:23:35.578Z
+Comando: node scripts/run_experiments.mjs  (npm run experiments)
+Node.js: v24.14.0
+Sistema: Windows_NT 10.0.26300 (x64)
+CPU: AMD Ryzen 7 260 w/ Radeon 780M Graphics x16
+Memoria: 15.3 GB
+Sin interfaz gráfica; tiempo de decisión = mediana de 3 ejecuciones.
